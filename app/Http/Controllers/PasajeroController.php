@@ -35,8 +35,47 @@ class PasajeroController extends Controller
      */
     public function index()
     {
-        $pasajeros = Pasajero::all();
-        return view('admin.pasajeros.index', compact('pasajeros'));
+        return view('admin.pasajeros.index');
+    }
+
+    public function buscar(Request $request): JsonResponse
+    {
+        $datos = $request->validate(['q' => 'nullable|string|max:100']);
+        $busqueda = trim($datos['q'] ?? '');
+        if ($busqueda === '') {
+            return response()->json([]);
+        }
+
+        $consulta = Pasajero::query();
+        foreach (preg_split('/\s+/u', mb_strtolower($busqueda)) as $termino) {
+            $patron = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $termino).'%';
+            $consulta->where(function ($query) use ($patron, $termino) {
+                foreach (['apelyNombre', 'tipoDocumento', 'documento', 'telefono', 'email'] as $columna) {
+                    $query->orWhereRaw("LOWER($columna) LIKE ? ESCAPE '!'", [$patron]);
+                }
+                if (str_contains('sí', $termino)) {
+                    $query->orWhere('usaComanda', true);
+                }
+                if (str_contains('no', $termino)) {
+                    $query->orWhere('usaComanda', false);
+                }
+            });
+        }
+
+        $pasajeros = $consulta->orderBy('id')
+            ->get(['id', 'apelyNombre', 'tipoDocumento', 'documento', 'telefono', 'email', 'usaComanda'])
+            ->map(fn (Pasajero $pasajero, int $indice) => [
+                'orden' => $indice + 1,
+                'id' => $pasajero->id,
+                'apelyNombre' => $pasajero->apelyNombre,
+                'tipoDocumento' => $pasajero->tipoDocumento,
+                'documento' => $pasajero->documento,
+                'telefono' => $pasajero->telefono,
+                'email' => $pasajero->email,
+                'usaComanda' => (bool) $pasajero->usaComanda,
+            ]);
+
+        return response()->json($pasajeros);
     }
 
     /**

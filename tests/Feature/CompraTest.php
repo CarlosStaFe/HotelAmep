@@ -356,6 +356,42 @@ class CompraTest extends TestCase
         }
     }
 
+    public function test_listado_muestra_dias_de_atraso_desde_el_vencimiento_solo_para_pendientes(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-23 15:00:00'));
+        [$proveedor] = $this->datos();
+        $base = [
+            'proveedor_id' => $proveedor, 'tipoCpbte' => 'Factura A', 'prefijo' => 1,
+            'subfijo' => 1, 'dias' => 3, 'total' => 10, 'estado' => 'Pendiente',
+            'usuario_id' => 1, 'updated_at' => '2026-11-22 15:00:00',
+        ];
+        $esperadas = [];
+        foreach ([
+            [['fechaCpra' => '2026-11-15'], 5],
+            [['fechaCpra' => '2026-11-19'], 1],
+            [['fechaCpra' => '2026-11-20'], 0],
+            [['fechaCpra' => '2026-11-21'], 0],
+            [['fechaCpra' => '2026-11-22', 'dias' => 0], 1],
+            [['fechaCpra' => '2026-11-15', 'estado' => 'Pagada'], 0],
+            [['fechaCpra' => '2026-11-15', 'dias' => 0, 'estado' => 'Contado'], 0],
+        ] as [$datos, $atraso]) {
+            $esperadas[DB::table('compras')->insertGetId(array_merge($base, $datos))] = $atraso;
+        }
+
+        $response = $this->actingAs(User::factory()->create())->get(route('compras.index'))->assertOk();
+        $html = new \DOMDocument();
+        $html->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $filas = (new \DOMXPath($html))->query('//table[@id="example1"]/tbody/tr');
+        $this->assertCount(count($esperadas), $filas);
+        foreach ($filas as $fila) {
+            $celdas = (new \DOMXPath($html))->query('./td', $fila);
+            $this->assertCount(13, $celdas);
+            $id = (int) trim($celdas->item(0)->textContent);
+            $this->assertSame((string) $esperadas[$id], trim($celdas->item(10)->textContent));
+            $this->assertSame('22/11/2026 15:00:00', trim($celdas->item(11)->textContent));
+        }
+    }
+
     public function test_guarda_compra_y_detalles_y_actualiza_solo_el_primer_stock_en_deposito(): void
     {
         [$proveedor, $articulos] = $this->datos();

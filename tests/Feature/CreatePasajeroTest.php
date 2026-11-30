@@ -12,6 +12,51 @@ class CreatePasajeroTest extends TestCase
     use RefreshDatabase;
     use \Tests\WithFullMenuAccess;
 
+    public function test_listado_no_consulta_pasajeros_hasta_recibir_una_busqueda(): void
+    {
+        $usuario = User::factory()->create();
+        $consultasPasajeros = [];
+        DB::listen(function ($consulta) use (&$consultasPasajeros) {
+            if (preg_match('/\bfrom\s+["`]?pasajeros\b/i', $consulta->sql)) {
+                $consultasPasajeros[] = $consulta->sql;
+            }
+        });
+
+        $this->actingAs($usuario)->get(route('pasajeros.index'))->assertOk()
+            ->assertDontSee('Perez Juan');
+        $this->getJson(route('pasajeros.buscar', ['q' => '   ']))->assertOk()->assertExactJson([]);
+        $this->assertSame([], $consultasPasajeros);
+    }
+
+    public function test_busqueda_de_pasajeros_filtra_campos_y_requiere_permiso(): void
+    {
+        $localidad = DB::table('localidades')->insertGetId([
+            'id_prov' => '06', 'provincia' => 'Buenos Aires',
+            'id_local' => '06001', 'localidad' => 'La Plata', 'cod_postal' => '1900',
+        ]);
+        foreach ([
+            ['Perez Juan', '12345678', 'juan@example.test'],
+            ['Lopez Ana', '87654321', 'ana@example.test'],
+        ] as [$nombre, $documento, $email]) {
+            DB::table('pasajeros')->insert([
+                'tipoDocumento' => 'DNI', 'documento' => $documento, 'apelyNombre' => $nombre,
+                'telefono' => '123', 'direccion' => 'Calle 1', 'email' => $email,
+                'cod_postal_id' => $localidad, 'usaComanda' => true,
+                'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+            ]);
+        }
+        $this->be(User::factory()->create())->getJson(route('pasajeros.buscar', ['q' => 'Perez']))
+            ->assertForbidden();
+        $this->actingAs(User::factory()->create());
+        $this->getJson(route('pasajeros.buscar', ['q' => 'perez 1234']))->assertOk()
+            ->assertJsonCount(1)->assertJsonFragment(['apelyNombre' => 'Perez Juan']);
+        $this->getJson(route('pasajeros.buscar', ['q' => '87654321']))->assertOk()
+            ->assertJsonCount(1)->assertJsonFragment(['apelyNombre' => 'Lopez Ana']);
+        $this->getJson(route('pasajeros.buscar', ['q' => 'sin coincidencia']))->assertOk()->assertExactJson([]);
+        $this->getJson(route('pasajeros.buscar', ['q' => '%']))->assertOk()->assertExactJson([]);
+        $this->getJson(route('pasajeros.buscar', ['q' => str_repeat('a', 101)]))->assertUnprocessable();
+    }
+
     public function test_passenger_edit_form_loads_existing_location(): void
     {
         $user = User::factory()->create();

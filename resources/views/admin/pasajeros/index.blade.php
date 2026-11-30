@@ -26,6 +26,7 @@
                 </div>
                 <div class="card-body" style="box-sizing: border-box; display: block;">
 
+                    <div id="errorBusquedaPasajeros" class="alert alert-danger" role="alert" hidden></div>
                     <table id="example1" class="table table-sm table-bordered table-hover table-striped">
                         <thead>
                             <tr style="background-color: #007bff; color: white; text-align: center;">
@@ -39,31 +40,7 @@
                                 <th style="width: 140px;">Acciones</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            @foreach ($pasajeros as $pasajero)
-                                <tr>
-                                    <td style="text-align: right;">{{ $loop->iteration }}</td>
-                                    <td>{{ $pasajero->apelyNombre }}</td>
-                                    <td>{{ $pasajero->tipoDocumento }}</td>
-                                    <td>{{ $pasajero->documento }}</td>
-                                    <td>{{ $pasajero->telefono }}</td>
-                                    <td>{{ $pasajero->email }}</td>
-                                    <td style="text-align: center;">
-                                        @if ($pasajero->usaComanda)
-                                            <span class="badge badge-success">Sí</span>
-                                        @else
-                                            <span class="badge badge-danger">No</span>
-                                        @endif
-                                    </td>
-                                    <td style="text-align: center;">
-                                        <div class="btn-group" role="group" aria-label="Basic example">
-                                            <a href="{{ url('/admin/pasajeros/' . $pasajero->id) }}" title="Ver pasajero" class="btn btn-success"><i class="bi bi-eye"></i></a>
-                                            <a href="{{ url('/admin/pasajeros/' . $pasajero->id . '/edit') }}" title="Editar pasajero" class="btn btn-info"><i class="bi bi-pencil"></i></a>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
+                        <tbody></tbody>
                     </table>
 
                 </div>
@@ -141,10 +118,44 @@
 @section('js')
     <script>
         $(function() {
-            $("#example1").DataTable({
+            const baseUrl = @json(url('/admin/pasajeros'));
+            const tabla = $("#example1").DataTable({
                 "pageLength": 10,
+                "drawCallback": function() {
+                    if ($('#example1_filter input').val().trim() === '') {
+                        $('#example1 tbody td.dataTables_empty').text('Ingrese un dato en el buscador');
+                    }
+                },
+                "columns": [
+                    { data: 'orden', className: 'text-right' },
+                    { data: 'apelyNombre', render: $.fn.dataTable.render.text(), defaultContent: '' },
+                    { data: 'tipoDocumento', render: $.fn.dataTable.render.text(), defaultContent: '' },
+                    { data: 'documento', render: $.fn.dataTable.render.text(), defaultContent: '' },
+                    { data: 'telefono', render: $.fn.dataTable.render.text(), defaultContent: '' },
+                    { data: 'email', render: $.fn.dataTable.render.text(), defaultContent: '' },
+                    {
+                        data: 'usaComanda', className: 'text-center',
+                        render: function(valor, tipo) {
+                            const texto = valor ? 'Sí' : 'No';
+                            return tipo === 'display'
+                                ? `<span class="badge badge-${valor ? 'success' : 'danger'}">${texto}</span>`
+                                : texto;
+                        }
+                    },
+                    {
+                        data: 'id', className: 'text-center', orderable: false, searchable: false,
+                        render: function(id, tipo) {
+                            if (tipo !== 'display') return '';
+                            const url = `${baseUrl}/${encodeURIComponent(id)}`;
+                            return `<div class="btn-group" role="group" aria-label="Acciones del pasajero">
+                                <a href="${url}" title="Ver pasajero" class="btn btn-success"><i class="bi bi-eye"></i></a>
+                                <a href="${url}/edit" title="Editar pasajero" class="btn btn-info"><i class="bi bi-pencil"></i></a>
+                            </div>`;
+                        }
+                    }
+                ],
                 "language": {
-                    "emptyTable": "No hay información",
+                    "emptyTable": "Sin resultados encontrados",
                     "info": "Mostrando _START_ a _END_ de _TOTAL_ Registros",
                     "infoEmpty": "Mostrando 0 a 0 de 0 Registros",
                     "infoFiltered": "(Filtrado de _MAX_ total Registros)",
@@ -189,7 +200,34 @@
                         className: 'btn btn-warning'
                     }
                 ]
-            }).buttons().container().appendTo('#example1_wrapper .row:eq(0)');
+            });
+            tabla.buttons().container().appendTo('#example1_wrapper .row:eq(0)');
+
+            let espera;
+            let solicitud;
+            $('#example1_filter input').attr('maxlength', 100).off('.DT').on('input', function() {
+                const busqueda = this.value.trim();
+                clearTimeout(espera);
+                if (solicitud) solicitud.abort();
+                $('#errorBusquedaPasajeros').prop('hidden', true).text('');
+                tabla.clear().draw();
+                if (!busqueda) return;
+
+                $('#example1 tbody td.dataTables_empty').text('Buscando...');
+                espera = setTimeout(function() {
+                    solicitud = $.ajax({
+                        url: @json(route('pasajeros.buscar')),
+                        data: { q: busqueda },
+                        dataType: 'json'
+                    }).done(function(pasajeros) {
+                        tabla.clear().rows.add(pasajeros).draw();
+                    }).fail(function(xhr, estado) {
+                        if (estado === 'abort') return;
+                        $('#example1 tbody td.dataTables_empty').text('No se pudo completar la búsqueda');
+                        $('#errorBusquedaPasajeros').text('No se pudo buscar pasajeros. Inténtelo nuevamente.').prop('hidden', false);
+                    });
+                }, 300);
+            });
         });
     </script>
 @stop

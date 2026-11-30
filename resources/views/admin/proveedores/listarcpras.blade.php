@@ -17,6 +17,7 @@
             ? $compras->first(fn ($item) => (string) $item->id === (string) $idConError && $item->estado === 'Pendiente')
             : null;
         $datosPagoAnteriores = is_string(old('datos_pago')) ? old('datos_pago') : '';
+        $hoy = today();
     @endphp
     <div class="row">
         <div class="col-md-12">
@@ -55,6 +56,7 @@
                                 <th style="width: 70px;">Total</th>
                                 <th style="width: 40px;">Estado</th>
                                 <th style="width: 30px;">Días</th>
+                                <th style="width: 30px;">Atraso</th>
                                 <th style="width: 100px;">Modificado</th>
                                 <th style="width: 100px;">Acciones</th>
                             </tr>
@@ -63,9 +65,13 @@
                             @foreach ($compras as $compra)
                                 @php
                                     $fechaCompra = \Carbon\Carbon::parse($compra->fechaCpra);
+                                    $vencimiento = $fechaCompra->copy()->startOfDay()->addDays($compra->dias);
+                                    $atraso = $compra->estado === 'Pendiente' && $vencimiento->lt($hoy)
+                                        ? (int) $vencimiento->diffInDays($hoy)
+                                        : 0;
                                 @endphp
                                 <tr @class([
-                                    'table-danger' => $compra->estado === 'Pendiente' && $fechaCompra->copy()->addDays($compra->dias)->lt(today()),
+                                    'table-danger' => $atraso > 0,
                                     'table-success' => in_array($compra->estado, ['Pagada', 'Contado'], true),
                                 ])>
                                     <td style="text-align: right;">{{ $compra->id }}</td>
@@ -78,6 +84,7 @@
                                     <td class="text-right" data-order="{{ $compra->total }}">{{ number_format($compra->total, 2, '.', ',') }}</td>
                                     <td>{{ $compra->estado }}</td>
                                     <td style="text-align: right;">{{ $compra->dias }}</td>
+                                    <td class="text-right">{{ $atraso }}</td>
                                     <td class="text-right" data-order="{{ $compra->updated_at }}">{{ $compra->updated_at ? \Carbon\Carbon::parse($compra->updated_at)->format('d/m/Y H:i:s') : '-' }}</td>
                                     <td style="text-align: center;">
                                         <a href="{{ route('compras.show', $compra->id) }}" class="btn btn-info"

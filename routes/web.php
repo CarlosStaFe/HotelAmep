@@ -237,6 +237,9 @@ Route::patch('/admin/reservas/{reserva}/estado', [App\Http\Controllers\ReservaCo
 Route::get('/admin/pasajeros/index', [App\Http\Controllers\PasajeroController::class, 'index'])
 ->name('pasajeros.index')
 ->middleware('auth');
+Route::get('/admin/pasajeros/buscar', [App\Http\Controllers\PasajeroController::class, 'buscar'])
+->name('pasajeros.buscar')
+->middleware('auth');
 Route::get('/admin/pasajeros/create', [App\Http\Controllers\PasajeroController::class, 'create'])
 ->name('pasajeros.create')
 ->middleware('auth');
