@@ -264,23 +264,92 @@ class CalendarioController extends Controller
             'origen' => 'nullable|in:calendario',
         ]);
 
-        $habitacion = Habitacion::findOrFail($datos['habitacion_id']);
-
-        DB::transaction(function () use ($datos, $habitacion) {
+        DB::transaction(function () use ($datos, $request) {
+            $habitacion = Habitacion::whereKey($datos['habitacion_id'])->lockForUpdate()->firstOrFail();
             $fecha = Carbon::parse($datos['fecha_inicio'])->startOfDay();
             $fechaFin = Carbon::parse($datos['fecha_fin'])->startOfDay();
+            $reservas = Reserva::where('habitacion_id', $habitacion->id)
+                ->where('fecha_inicio', '<=', $fechaFin->toDateString())
+                ->where('fecha_fin', '>=', $fecha->toDateString())
+                ->orderBy('fecha_inicio')
+                ->lockForUpdate()
+                ->get();
+            $anteriores = null;
+            foreach ($reservas as $reserva) {
+                if ($anteriores && $reserva->fecha_inicio <= $anteriores->fecha_fin) {
+                    throw ValidationException::withMessages([
+                        'fecha_inicio' => 'Hay reservas superpuestas en el período. Revise las reservas antes de modificarlo.',
+                    ]);
+                }
+                $anteriores = $reserva;
+            }
+            $reservasACancelar = $reservas->filter(fn ($reserva) => $reserva->estado !== $datos['estado']);
+            if ($reservasACancelar->isNotEmpty() && ! $request->user()->canAccessMenu('calendarios.index')) {
+                throw ValidationException::withMessages([
+                    'fecha_inicio' => 'Necesita permiso para administrar reservas antes de cancelar una reserva de este período.',
+                ]);
+            }
+            if ($reservasACancelar->contains(
+                fn ($reserva) => $reserva->fecha_inicio < $fecha->toDateString()
+                    || $reserva->fecha_fin > $fechaFin->toDateString()
+            )) {
+                throw ValidationException::withMessages([
+                    'fecha_inicio' => 'El período debe incluir todas las fechas de cada reserva que se va a cancelar.',
+                ]);
+            }
+            if ($reservasACancelar->isNotEmpty() && DB::table('comandas')
+                ->where('habitacion', $habitacion->numero)->where('estado', 'Abierta')->exists()) {
+                throw ValidationException::withMessages([
+                    'fecha_inicio' => 'Debe cerrar las comandas abiertas antes de cancelar una reserva de esta habitación.',
+                ]);
+            }
+
+            $eventos = Calendario::where('habitacion_id', $habitacion->id)
+                ->whereBetween('start', [$fecha, $fechaFin->copy()->endOfDay()])
+                ->lockForUpdate()->get()->groupBy(fn ($evento) => Carbon::parse($evento->start)->toDateString());
+            foreach ($eventos as $dia => $eventosDia) {
+                if ($eventosDia->contains(fn ($evento) => $evento->pasajero_id !== null)
+                    && ! $reservas->contains(fn ($reserva) => $reserva->fecha_inicio <= $dia && $reserva->fecha_fin >= $dia)) {
+                    throw ValidationException::withMessages([
+                        'fecha_inicio' => 'El período contiene pasajeros sin una reserva registrada. Revise la habitación antes de modificarlo.',
+                    ]);
+                }
+            }
+            foreach ($reservasACancelar as $reserva) {
+                $reserva->delete();
+            }
+            $reservasConservadas = $reservas->diff($reservasACancelar);
+            $color = match ($datos['estado']) {
+                'No Disponible' => Calendario::COLOR_NO_DISPONIBLE,
+                'Reservada' => '#D2E014',
+                'Ocupada' => '#B82E27',
+                default => '#0CB371',
+            };
 
             while ($fecha->lte($fechaFin)) {
-                Calendario::create([
-                    'title' => "Habitación {$habitacion->numero} - PAX {$habitacion->plazas} - Matri {$habitacion->matri} - Simple {$habitacion->simple} - Piso {$habitacion->piso} - Vista {$habitacion->vista} - Aire {$habitacion->aire} - Cuna {$habitacion->cuna} - Baño {$habitacion->toilette}",
+                $dia = $fecha->toDateString();
+                if ($reservasConservadas->contains(fn ($reserva) => $reserva->fecha_inicio <= $dia && $reserva->fecha_fin >= $dia)) {
+                    $fecha->addDay();
+                    continue;
+                }
+
+                $cambios = [
                     'description' => $datos['estado'] === 'No Disponible' ? $datos['descripcion'] : '',
-                    'start' => $fecha->format('Y-m-d 00:00:00'),
-                    'end' => $fecha->format('Y-m-d 23:59:59'),
-                    'color' => $datos['estado'] === 'No Disponible' ? Calendario::COLOR_NO_DISPONIBLE : '#0CB371',
-                    'textColor' => '#000000',
+                    'color' => $color,
                     'estado' => $datos['estado'],
-                    'habitacion_id' => $habitacion->id,
-                ]);
+                    'pasajero_id' => null,
+                ];
+                if ($eventos->has($dia)) {
+                    Calendario::whereKey($eventos[$dia]->modelKeys())->update($cambios);
+                } else {
+                    Calendario::create($cambios + [
+                        'title' => "Habitación {$habitacion->numero} - PAX {$habitacion->plazas} - Matri {$habitacion->matri} - Simple {$habitacion->simple} - Piso {$habitacion->piso} - Vista {$habitacion->vista} - Aire {$habitacion->aire} - Cuna {$habitacion->cuna} - Baño {$habitacion->toilette}",
+                        'start' => $fecha->format('Y-m-d 00:00:00'),
+                        'end' => $fecha->format('Y-m-d 23:59:59'),
+                        'textColor' => '#000000',
+                        'habitacion_id' => $habitacion->id,
+                    ]);
+                }
 
                 $fecha->addDay();
             }

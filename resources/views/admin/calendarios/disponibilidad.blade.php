@@ -79,6 +79,7 @@
                             <div class="form-group">
                                 <a href="{{ url('/admin/calendarios/disponibilidad') }}" class="btn btn-secondary">Cancelar</a>
                                 <button type="submit" class="btn btn-primary">Generar</button>
+                                <small class="form-text text-muted">Al cambiar el estado de un período que incluya una reserva completa, se cancelarán la reserva y sus asignaciones.</small>
                             </div>
                         </div>
                     </div>

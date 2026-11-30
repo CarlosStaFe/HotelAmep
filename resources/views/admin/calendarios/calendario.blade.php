@@ -13,6 +13,13 @@
 @section('content')
     <div class="row" style="margin-bottom: 15px;">
         <div class="col-md-12">
+            @if ($errors->any() && old('formulario') !== 'reserva')
+                <div class="alert alert-danger" role="alert">
+                    @foreach ($errors->all() as $error)
+                        <div>{{ $error }}</div>
+                    @endforeach
+                </div>
+            @endif
             <div class="card card-success">
                 <div class="card-header">
                     <h3 class="card-title">Calendario de disponibilidad</h3>

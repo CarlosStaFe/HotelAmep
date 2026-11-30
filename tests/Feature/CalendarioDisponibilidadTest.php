@@ -153,7 +153,180 @@ class CalendarioDisponibilidadTest extends TestCase
                 'estado' => $estado,
                 'description' => '',
             ]);
+            $this->assertDatabaseCount('calendarios', 1);
         }
+    }
+
+    public function test_sobrescribe_dias_existentes_y_crea_solo_los_faltantes(): void
+    {
+        $usuario = User::factory()->create();
+        $habitacion = DB::table('habitaciones')->insertGetId([
+            'numero' => '03', 'tipo' => 'Habitación', 'estado' => 'Disponible',
+            'plazas' => 2, 'matri' => 1, 'simple' => 0, 'venta' => true,
+        ]);
+        foreach (['2026-11-01', '2026-11-02', '2026-11-02', '2026-11-04'] as $fecha) {
+            DB::table('calendarios')->insert([
+                'habitacion_id' => $habitacion, 'title' => 'Habitación', 'description' => '',
+                'start' => $fecha.' 00:00:00', 'end' => $fecha.' 23:59:59',
+                'estado' => 'Disponible', 'color' => '#0CB371',
+            ]);
+        }
+        $otraHabitacion = DB::table('habitaciones')->insertGetId([
+            'numero' => '04', 'tipo' => 'Habitación', 'estado' => 'Disponible',
+            'plazas' => 2, 'matri' => 1, 'simple' => 0, 'venta' => true,
+        ]);
+        $otroEvento = DB::table('calendarios')->insertGetId([
+            'habitacion_id' => $otraHabitacion, 'title' => 'Otra habitación', 'description' => '',
+            'start' => '2026-11-02 00:00:00', 'end' => '2026-11-02 23:59:59',
+            'estado' => 'Disponible', 'color' => '#0CB371',
+        ]);
+        $datos = [
+            'habitacion_id' => $habitacion, 'fecha_inicio' => '2026-11-02', 'fecha_fin' => '2026-11-03',
+            'estado' => 'No Disponible', 'descripcion' => 'Mantenimiento',
+        ];
+        $this->actingAs($usuario)->post(route('calendarios.store'), $datos)->assertSessionHasNoErrors();
+        $this->post(route('calendarios.store'), $datos)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('calendarios', 6);
+        $this->assertSame(2, DB::table('calendarios')->where('habitacion_id', $habitacion)->whereDate('start', '2026-11-02')
+            ->where('estado', 'No Disponible')->where('description', 'Mantenimiento')->where('color', '#E687DA')->count());
+        $this->assertDatabaseHas('calendarios', ['id' => $otroEvento, 'estado' => 'Disponible', 'color' => '#0CB371']);
+        $this->assertDatabaseHas('calendarios', [
+            'habitacion_id' => $habitacion, 'start' => '2026-11-03 00:00:00',
+            'estado' => 'No Disponible', 'description' => 'Mantenimiento',
+        ]);
+        foreach (['2026-11-01', '2026-11-04'] as $fecha) {
+            $this->assertDatabaseHas('calendarios', ['start' => $fecha.' 00:00:00', 'estado' => 'Disponible']);
+        }
+        $datos['estado'] = 'Disponible';
+        $this->post(route('calendarios.store'), $datos)->assertSessionHasNoErrors();
+        $this->assertSame(3, DB::table('calendarios')->where('habitacion_id', $habitacion)
+            ->whereBetween('start', ['2026-11-02', '2026-11-03 23:59:59'])
+            ->where('estado', 'Disponible')->where('description', '')->where('color', '#0CB371')->count());
+    }
+
+    public function test_cancela_solo_reservas_completas_y_sin_comandas_abiertas(): void
+    {
+        $usuario = User::factory()->create();
+        $habitacion = DB::table('habitaciones')->insertGetId([
+            'numero' => '03', 'tipo' => 'Habitación', 'estado' => 'Disponible',
+            'plazas' => 2, 'matri' => 1, 'simple' => 0, 'venta' => true,
+        ]);
+        $localidad = DB::table('localidades')->insertGetId([
+            'id_prov' => '06', 'provincia' => 'Buenos Aires',
+            'id_local' => '06001', 'localidad' => 'La Plata', 'cod_postal' => '1900',
+        ]);
+        $pasajero = DB::table('pasajeros')->insertGetId([
+            'tipoDocumento' => 'DNI', 'documento' => '12345678', 'apelyNombre' => 'Prueba',
+            'telefono' => '123', 'direccion' => 'Calle 1', 'cod_postal_id' => $localidad,
+            'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $reserva = DB::table('reservas')->insertGetId([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'estado' => 'Ocupada',
+            'fecha_inicio' => '2026-11-01', 'fecha_fin' => '2026-11-03', 'detalle' => 'Reserva',
+        ]);
+        DB::table('asignadas')->insert([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'reserva_id' => $reserva,
+            'estado' => 'Ocupada', 'checkin' => '2026-11-01', 'checkout' => '2026-11-03',
+        ]);
+        foreach (['2026-11-01', '2026-11-02', '2026-11-03'] as $fecha) {
+            DB::table('calendarios')->insert([
+                'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'title' => 'Habitación',
+                'description' => 'Reserva', 'start' => $fecha.' 00:00:00', 'end' => $fecha.' 23:59:59',
+                'estado' => 'Ocupada', 'color' => '#B82E27',
+            ]);
+        }
+        $datos = [
+            'habitacion_id' => $habitacion, 'fecha_inicio' => '2026-11-02', 'fecha_fin' => '2026-11-04',
+            'estado' => 'No Disponible', 'descripcion' => 'Mantenimiento',
+        ];
+        $this->actingAs($usuario)->post(route('calendarios.store'), array_merge($datos, [
+            'estado' => 'Ocupada', 'fecha_fin' => '2026-11-03',
+        ]))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('reservas', ['id' => $reserva, 'estado' => 'Ocupada']);
+        $this->assertDatabaseHas('asignadas', ['reserva_id' => $reserva]);
+        $this->assertDatabaseHas('calendarios', [
+            'habitacion_id' => $habitacion, 'start' => '2026-11-02 00:00:00',
+            'estado' => 'Ocupada', 'pasajero_id' => $pasajero, 'description' => 'Reserva',
+        ]);
+        $this->actingAs($usuario)->from(route('calendarios.disponibilidad'))
+            ->post(route('calendarios.store'), $datos)->assertSessionHasErrors('fecha_inicio');
+        $this->assertDatabaseHas('reservas', ['id' => $reserva, 'estado' => 'Ocupada']);
+        $this->assertDatabaseHas('asignadas', ['reserva_id' => $reserva]);
+        $this->assertDatabaseCount('calendarios', 3);
+
+        $sinPermiso = User::factory()->create();
+        DB::table('user_menu_access')->insert(['user_id' => $sinPermiso->id, 'menu_key' => 'calendarios.disponibilidad']);
+        $datos['fecha_inicio'] = '2026-11-01';
+        $this->be($sinPermiso)->post(route('calendarios.store'), $datos)
+            ->assertSessionHasErrors(['fecha_inicio' => 'Necesita permiso para administrar reservas antes de cancelar una reserva de este período.']);
+        $this->assertDatabaseHas('reservas', ['id' => $reserva]);
+        $this->assertDatabaseHas('asignadas', ['reserva_id' => $reserva]);
+        $this->actingAs($usuario);
+
+        $rubro = DB::table('rubros')->insertGetId([
+            'nombre' => 'Rubro', 'tipo' => 'Gasto', 'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $subrubro = DB::table('subrubros')->insertGetId([
+            'rubro_id' => $rubro, 'nombre' => 'Subrubro', 'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $articulo = DB::table('articulos')->insertGetId([
+            'subrubro_id' => $subrubro, 'nombre' => 'Agua', 'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $comanda = DB::table('comandas')->insertGetId([
+            'articulo_id' => $articulo, 'pasajero_id' => $pasajero, 'user_id' => $usuario->id,
+            'fecha' => now(), 'habitacion' => '03', 'puntoVenta' => 'Bar',
+            'cantidad' => 1, 'precio' => 10, 'total' => 10, 'estado' => 'Abierta',
+            'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $datos['fecha_inicio'] = '2026-11-01';
+        $this->post(route('calendarios.store'), $datos)->assertSessionHasErrors('fecha_inicio');
+        $this->assertDatabaseHas('reservas', ['id' => $reserva, 'estado' => 'Ocupada']);
+        $this->assertDatabaseHas('asignadas', ['reserva_id' => $reserva]);
+        $this->assertDatabaseCount('calendarios', 3);
+
+        DB::table('comandas')->where('id', $comanda)->update(['estado' => 'Cerrada']);
+        $this->post(route('calendarios.store'), $datos)->assertRedirect(route('calendarios.disponibilidad'))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('reservas', ['id' => $reserva]);
+        $this->assertDatabaseMissing('asignadas', ['reserva_id' => $reserva]);
+        $this->assertSame(4, DB::table('calendarios')->where('habitacion_id', $habitacion)
+            ->where('estado', 'No Disponible')->whereNull('pasajero_id')->where('description', 'Mantenimiento')->count());
+
+        $otraReserva = DB::table('reservas')->insertGetId([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'estado' => 'Ocupada',
+            'fecha_inicio' => '2026-11-06', 'fecha_fin' => '2026-11-06', 'detalle' => 'Otra reserva',
+        ]);
+        DB::table('asignadas')->insert([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'reserva_id' => $otraReserva,
+            'estado' => 'Ocupada', 'checkin' => '2026-11-06', 'checkout' => '2026-11-06',
+        ]);
+        DB::table('calendarios')->insert([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'title' => 'Habitación',
+            'description' => 'Otra reserva', 'start' => '2026-11-06 00:00:00',
+            'end' => '2026-11-06 23:59:59', 'estado' => 'Ocupada', 'color' => '#B82E27',
+        ]);
+        $this->post(route('calendarios.store'), array_merge($datos, [
+            'fecha_inicio' => '2026-11-06', 'fecha_fin' => '2026-11-06', 'estado' => 'Reservada',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('reservas', ['id' => $otraReserva]);
+        $this->assertDatabaseMissing('asignadas', ['reserva_id' => $otraReserva]);
+        $this->assertDatabaseHas('calendarios', [
+            'start' => '2026-11-06 00:00:00', 'estado' => 'Reservada',
+            'color' => '#D2E014', 'pasajero_id' => null,
+        ]);
+
+        $eventoSinReserva = DB::table('calendarios')->insertGetId([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'title' => 'Habitación',
+            'description' => 'Ocupación sin reserva', 'start' => '2026-11-05 00:00:00',
+            'end' => '2026-11-05 23:59:59', 'estado' => 'Ocupada', 'color' => '#B82E27',
+        ]);
+        $this->post(route('calendarios.store'), array_merge($datos, [
+            'fecha_inicio' => '2026-11-05', 'fecha_fin' => '2026-11-05',
+        ]))->assertSessionHasErrors('fecha_inicio');
+        $this->assertDatabaseHas('calendarios', [
+            'id' => $eventoSinReserva, 'estado' => 'Ocupada', 'pasajero_id' => $pasajero,
+        ]);
     }
 
     public function test_calendar_opens_occupancy_form_for_rooms_and_saves_selected_dates(): void
