@@ -22,7 +22,7 @@
                         @csrf
                         <div class="row">
                             <div class="col-md-2 mb-3">
-                                <label for="tipoDocumento" class="form-label">Tipo de documento <b style="color: red;">(*)</b></label>
+                                <label for="tipoDocumento" class="form-label">Tipo Doc. <b style="color: red;">(*)</b></label>
                                 <select class="form-control" id="tipoDocumento" name="tipoDocumento" required>
                                     <option value="">Seleccione tipo de documento</option>
                                     <option value="DNI" {{ old('tipoDocumento', 'DNI') === 'DNI' ? 'selected' : '' }}>DNI</option>
@@ -52,24 +52,27 @@
                                 @enderror
                             </div>
                             <div class="col-md-3 mb-3">
-                                <label for="telefono" class="form-label">Teléfono <b style="color: red;">(*)</b></label>
+                                <label for="telefono" class="form-label">Teléfono</label>
                                 <input type="text" class="form-control" id="telefono" name="telefono"
-                                    placeholder="Ingrese teléfono del pasajero" value="{{ old('telefono') }}" required>
+                                    placeholder="Ingrese teléfono del pasajero" value="{{ old('telefono') }}">
+                                @error('telefono')
+                                    <small class="text-danger">{{ $message }}</small>
+                                @enderror
                             </div>
                         </div>
                         <div class="row mb-3">
                             <div class="col-md-2 col-sm-2">
-                                <label for="fechaNacimiento" class="form-label">Fecha de Nacimiento <b style="color: red;">(*)</b></label>
+                                <label for="fechaNacimiento" class="form-label">Fecha Nacim.</label>
                                 <input type="date" class="form-control" id="fechaNacimiento" name="fechaNacimiento"
-                                    placeholder="Ingrese fecha de nacimiento del pasajero" value="{{ old('fechaNacimiento') }}" required>
+                                    placeholder="Ingrese fecha de nacimiento del pasajero" value="{{ old('fechaNacimiento') }}">
                                 @error('fechaNacimiento')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
                             </div>
                             <div class="col-md-4 col-sm-4">
-                                <label for="email" class="form-label">Email <b style="color: red;">(*)</b></label>
+                                <label for="email" class="form-label">Email</label>
                                 <input type="email" class="form-control" id="email" name="email"
-                                    placeholder="Ingrese email del pasajero" value="{{ old('email') }}" required>
+                                    placeholder="Ingrese email del pasajero" value="{{ old('email') }}">
                                 @error('email')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
@@ -88,18 +91,18 @@
                         </div>
                         <div class="row">
                             <div class="col-md-4">
-                                <label for="direccion" class="form-label">Domicilio <b style="color: red;">(*)</b></label>
+                                <label for="direccion" class="form-label">Domicilio</label>
                                 <input type="text" class="form-control" id="direccion" name="direccion"
-                                    placeholder="Ingrese domicilio del pasajero" value="{{ old('direccion') }}" required>
+                                    placeholder="Ingrese domicilio del pasajero" value="{{ old('direccion') }}">
                                 @error('direccion')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
                             </div>
                             <div class="col-md-2">
                                 <div class="form-group">
-                                    <label for="provincia">Provincia <b style="color: red;">(*)</b></label>
-                                    <select class="form-control" id="provincia" name="provincia" required>
-                                        <option selected disabled>Elige provincia...</option>
+                                    <label for="provincia">Provincia</label>
+                                    <select class="form-control" id="provincia" name="provincia">
+                                        <option value="">Elige provincia...</option>
                                         <option value="6">BUENOS AIRES</option>
                                         <option value="2">CABA</option>
                                         <option value="10">CATAMARCA</option>
@@ -132,8 +135,8 @@
                             </div>
                             <div class="col-md-4 col-sm-4">
                                 <div class="form-group">
-                                    <label for="localidad">Localidad <b style="color: red;">(*)</b></label>
-                                    <select class="form-control" id="localidad" name="localidad" required>
+                                    <label for="localidad">Localidad</label>
+                                    <select class="form-control" id="localidad" name="localidad">
                                     </select>
                                     @error('localidad')
                                         <small style="color: red">{{ $message }}</small>
@@ -142,8 +145,8 @@
                             </div>
                             <div class="col-md-2 col-sm-2">
                                 <div class="form-group">
-                                    <label for="cod_postal_id">Cod.Postal <b style="color: red;">(*)</b></label>
-                                    <select class="form-control" id="cod_postal_id" name="cod_postal_id" required>
+                                    <label for="cod_postal_id">Cod.Postal</label>
+                                    <select class="form-control" id="cod_postal_id" name="cod_postal_id">
                                     </select>
                                     @error('cod_postal_id')
                                         <small style="color: red">{{ $message }}</small>

@@ -7,7 +7,7 @@ return [
     'subrubros.create' => ['grupo' => 'Auditoría / Subrubros', 'texto' => 'Registrar Subrubro', 'url' => '/admin/subrubros/create', 'rutas' => ['subrubros.create', 'subrubros.store']],
     'usuarios.index' => ['grupo' => 'Auditoría / Usuarios', 'texto' => 'Listado de Usuarios', 'url' => '/admin/usuarios/index', 'rutas' => ['usuarios.index', 'usuarios.show', 'usuarios.edit', 'usuarios.update']],
     'usuarios.create' => ['grupo' => 'Auditoría / Usuarios', 'texto' => 'Registrar Usuario', 'url' => '/admin/usuarios/create', 'rutas' => ['usuarios.create', 'usuarios.store']],
-    'usuarios.conectados' => ['grupo' => 'Auditoría / Usuarios', 'texto' => 'Usuarios conectados', 'url' => '/admin/usuarios/conectados', 'rutas' => ['usuarios.conectados']],
+    'usuarios.conectados' => ['grupo' => 'Auditoría / Usuarios', 'texto' => 'Usuarios conectados', 'url' => '/admin/usuarios/conectados', 'rutas' => ['usuarios.conectados', 'usuarios.conectados.cerrar']],
     'copias.index' => ['grupo' => 'Auditoría / Sistema', 'texto' => 'Copia de Seguridad', 'url' => '/admin/copias/index', 'rutas' => ['copias.index', 'copias.store', 'copias.descargar', 'copias.destroy']],
     'articulos.index' => ['grupo' => 'Administración / Artículos', 'texto' => 'Listado de Artículos', 'url' => '/admin/articulos/index', 'rutas' => ['articulos.index', 'articulos.show', 'articulos.edit', 'articulos.update', 'articulos.delete', 'articulos.destroy', 'articulos.ajuste', 'articulos.grabar', 'articulos.mover', 'articulos.grabar-movimiento', 'articulos.precio', 'articulos.grabar-precio']],
     'articulos.create' => ['grupo' => 'Administración / Artículos', 'texto' => 'Registrar Artículo', 'url' => '/admin/articulos/create', 'rutas' => ['articulos.create', 'articulos.store']],

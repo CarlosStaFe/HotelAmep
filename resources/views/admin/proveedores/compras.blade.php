@@ -94,7 +94,7 @@
                                 </select>
                             </div>
                             <div class="col-md-1 mb-3">
-                                <label for="dias" class="form-label">Días Pago <b id="diasRequerido" style="color: red;" @if(old('estado') === 'Contado') hidden @endif>(*)</b></label>
+                                <label for="dias" class="form-label">Días <b id="diasRequerido" style="color: red;" @if(old('estado') === 'Contado') hidden @endif>(*)</b></label>
                                 <input type="number" class="form-control" id="dias" name="dias" min="0" step="1"
                                     @if(old('estado') === 'Contado') disabled @else required @endif
                                     placeholder="Ingrese días del proveedor" value="{{ old('estado') === 'Contado' ? '0' : old('dias') }}">
@@ -116,7 +116,7 @@
                         @endphp
                         <div class="row">
                             <div class="col-md-2 mb-3">
-                                <label for="rubro_id" class="form-label">Rubro <b style="color: red;">(*)</b></label>
+                                <label for="rubro_id" class="form-label compra-item-label">Rubro <b style="color: red;">(*)</b></label>
                                 <select class="form-control" id="rubro_id" name="rubro_id">
                                     <option value="">Seleccione rubro</option>
                                     @foreach ($rubros as $rubro)
@@ -125,7 +125,7 @@
                                 </select>
                             </div>
                             <div class="col-md-2 mb-3">
-                                <label for="subrubro_id" class="form-label">Subrubro <b style="color: red;">(*)</b></label>
+                                <label for="subrubro_id" class="form-label compra-item-label">Subrubro <b style="color: red;">(*)</b></label>
                                 <select class="form-control" id="subrubro_id" name="subrubro_id" {{ $subrubrosDisponibles->isEmpty() ? 'disabled' : '' }}>
                                     <option value="">Seleccione subrubro</option>
                                     @foreach ($subrubrosDisponibles as $subrubro)
@@ -134,7 +134,7 @@
                                 </select>
                             </div>
                             <div class="col-md-2 mb-3">
-                                <label for="articulo_id" class="form-label">Artículo <b style="color: red;">(*)</b></label>
+                                <label for="articulo_id" class="form-label compra-item-label">Artículo <b style="color: red;">(*)</b></label>
                                 <select class="form-control" id="articulo_id" name="articulo_id" {{ $articulosDisponibles->isEmpty() ? 'disabled' : '' }}>
                                     <option value="">Seleccione artículo</option>
                                     @foreach ($articulosDisponibles as $articulo)
@@ -143,27 +143,29 @@
                                 </select>
                             </div>
                             <div class="col-md-1 mb-3">
-                                <label for="cantidad" class="form-label">Cantidad <b style="color: red;">(*)</b></label>
-                                <input type="number" class="form-control" id="cantidad" name="cantidad" value="{{ old('cantidad') }}" min="1" max="999999999" step="1">
+                                <label for="cantidad" class="form-label compra-item-label">Cant. <b style="color: red;">(*)</b></label>
+                                <input type="number" class="form-control" id="cantidad" name="cantidad" value="{{ old('cantidad') }}" min="0.001" max="999999999.999" step="0.001">
                             </div>
                             <div class="col-md-1 mb-3">
-                                <label for="precio" class="form-label">Precio Uni. <b style="color: red;">(*)</b></label>
+                                <label for="precio" class="form-label compra-item-label">P.Unit. <b style="color: red;">(*)</b></label>
                                 <input type="number" class="form-control" id="precio" name="precio" value="{{ old('precio') }}" min="0" max="99999999.99" step="0.01">
                             </div>
-                            <div class="col-md-1 mb-3">
-                                <label for="subtotal" class="form-label">Subtotal <b style="color: red;">(*)</b></label>
-                                <input type="number" class="form-control" id="subtotal" name="subtotal" step="0.01" aria-describedby="subtotalMensaje" readonly>
+                            <div class="col-md-2 mb-3">
+                                <label for="subtotal" class="form-label compra-item-label">Subtotal <b style="color: red;">(*)</b></label>
+                                <input type="number" class="form-control" id="subtotal" name="subtotal" value="{{ old('subtotal') }}" min="0" max="9999999999999.99" step="0.01" aria-describedby="subtotalAyuda subtotalMensaje">
+                                <small id="subtotalAyuda" class="form-text text-muted">Ajuste máximo: $1 por artículo.</small>
                                 <small id="subtotalMensaje" class="text-danger" role="status"></small>
                             </div>
                             <div class="col-md-1 mb-3">
-                                <label for="fechaVto" class="form-label">Fecha Vto.</label>
+                                <label for="fechaVto" class="form-label compra-item-label">Vto.</label>
                                 <input type="date" class="form-control" id="fechaVto" name="fechaVto"
                                     placeholder="Ingrese fecha de vencimiento" value="{{ old('fechaVto') }}">
                                 @error('fechaVto')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
                             </div>
-                            <div class="col-md-1 d-flex">
+                            <div class="col-md-1 mb-3">
+                                <label class="compra-item-label d-none d-md-flex" aria-hidden="true">&nbsp;</label>
                                 <button type="button" id="cargarArticulo" class="btn btn-success">Cargar</button>
                             </div>
                         </div>
@@ -203,6 +205,15 @@
 @stop
 
 @section('css')
+    <style>
+        @media (min-width: 768px) {
+            .compra-item-label {
+                display: flex;
+                align-items: flex-end;
+                height: 3em;
+            }
+        }
+    </style>
 @stop
 
 @section('js')
@@ -262,6 +273,11 @@
             const subtotal = document.getElementById('subtotal');
             const mensaje = document.getElementById('subtotalMensaje');
 
+            function milesimas(valor) {
+                const [entero, decimal = ''] = String(valor).split('.');
+                return BigInt(entero) * 1000n + BigInt(decimal.padEnd(3, '0'));
+            }
+
             function calcularSubtotal() {
                 subtotal.value = '';
                 mensaje.textContent = '';
@@ -276,23 +292,23 @@
                 }
 
                 const centavos = Math.round(precio.valueAsNumber * 100);
-                const unidades = cantidad.valueAsNumber;
-                if (!Number.isSafeInteger(centavos) || !Number.isSafeInteger(unidades)) {
+                if (!Number.isSafeInteger(centavos)) {
                     mensaje.textContent = 'El precio o la cantidad supera el máximo permitido.';
                     return;
                 }
-                const total = BigInt(centavos) * BigInt(unidades);
-                const absoluto = total < 0n ? -total : total;
-                if (absoluto > 999999999999999n) {
+                const total = (BigInt(centavos) * milesimas(cantidad.value) + 500n) / 1000n;
+                subtotal.value = `${total / 100n}.${String(total % 100n).padStart(2, '0')}`;
+                if (total > 999999999999999n) {
                     mensaje.textContent = 'El subtotal supera el máximo permitido.';
-                    return;
                 }
-                subtotal.value = `${total < 0n ? '-' : ''}${absoluto / 100n}.${String(absoluto % 100n).padStart(2, '0')}`;
             }
 
             precio.addEventListener('input', calcularSubtotal);
             cantidad.addEventListener('input', calcularSubtotal);
-            calcularSubtotal();
+            subtotal.addEventListener('input', function() {
+                mensaje.textContent = '';
+            });
+            if (subtotal.value === '') calcularSubtotal();
         });
     </script>
     <script>
@@ -315,6 +331,11 @@
             const nombres = new Map(articulos.map(item => [String(item.id), item.nombre]));
             const maximo = 999999999999999n;
 
+            function milesimas(valor) {
+                const [entero, decimal = ''] = String(valor).split('.');
+                return BigInt(entero) * 1000n + BigInt(decimal.padEnd(3, '0'));
+            }
+
             function centavos(precioUnitario) {
                 const [entero, decimal = ''] = String(precioUnitario).split('.');
                 return BigInt(entero) * 100n + BigInt(decimal.padEnd(2, '0'));
@@ -329,12 +350,24 @@
                     && centavos(valor) <= 9999999999n;
             }
 
+            function subtotalValido(valor) {
+                return /^\d{1,13}(\.\d{1,2})?$/.test(String(valor))
+                    && centavos(valor) <= maximo;
+            }
+
+            function subtotalDetalle(item) {
+                return item.subtotal === undefined
+                    ? (centavos(item.precio) * milesimas(item.cantidad) + 500n) / 1000n
+                    : centavos(item.subtotal);
+            }
+
             function detalleValido(item) {
                 return item && typeof item === 'object'
                     && /^\d+$/.test(String(item.articulo_id))
                     && precioValido(item.precio)
-                    && /^\d{1,9}$/.test(String(item.cantidad))
-                    && Number(item.cantidad) > 0
+                    && /^\d{1,9}(?:\.\d{1,3})?$/.test(String(item.cantidad))
+                    && milesimas(item.cantidad) > 0n
+                    && (item.subtotal === undefined || subtotalValido(item.subtotal))
                     && (item.vence == null || item.vence === '' || /^\d{4}-\d{2}-\d{2}$/.test(String(item.vence)));
             }
 
@@ -354,7 +387,7 @@
             }
 
             function total() {
-                return detalles.reduce((suma, item) => suma + centavos(item.precio) * BigInt(item.cantidad), 0n);
+                return detalles.reduce((suma, item) => suma + subtotalDetalle(item), 0n);
             }
 
             function mostrar() {
@@ -365,7 +398,7 @@
                     const valores = [
                         String(indice + 1), nombres.get(String(item.articulo_id)) ?? 'Artículo no disponible',
                         importe(centavos(item.precio)), String(item.cantidad),
-                        importe(centavos(item.precio) * BigInt(item.cantidad)), vencimiento,
+                        importe(subtotalDetalle(item)), vencimiento,
                     ];
                     valores.forEach((valor, indiceColumna) => {
                         const celda = document.createElement('td');
@@ -409,19 +442,29 @@
                     fechaVto.reportValidity();
                     return;
                 }
-                if (!precioValido(precio.value) || !subtotal.value) {
+                if (!precioValido(precio.value)) {
                     mensaje.textContent = 'Ingrese un precio válido de hasta 99.999.999,99 con dos decimales como máximo.';
+                    return;
+                }
+                if (!subtotal.value || !subtotal.checkValidity() || !subtotalValido(subtotal.value)) {
+                    mensaje.textContent = 'Ingrese un subtotal válido de hasta 9.999.999.999.999,99 con dos decimales como máximo.';
+                    return;
+                }
+                const calculado = (centavos(precio.value) * milesimas(cantidad.value) + 500n) / 1000n;
+                const ajustado = centavos(subtotal.value);
+                if (ajustado > calculado + 100n || calculado > ajustado + 100n) {
+                    mensaje.textContent = 'El subtotal no puede diferir en más de $1 del precio por la cantidad.';
                     return;
                 }
                 const detalle = {
                     articulo_id: articulo.value, precio: precio.value,
-                    cantidad: String(cantidad.valueAsNumber), vence: fechaVto.value || null,
+                    cantidad: cantidad.value, subtotal: subtotal.value, vence: fechaVto.value || null,
                 };
                 if (!detalleValido(detalle)) {
-                    mensaje.textContent = 'Ingrese una cantidad entera y, si corresponde, un vencimiento válido.';
+                    mensaje.textContent = 'Ingrese una cantidad válida de hasta tres decimales y, si corresponde, un vencimiento válido.';
                     return;
                 }
-                if (total() + centavos(detalle.precio) * BigInt(detalle.cantidad) > maximo) {
+                if (total() + ajustado > maximo) {
                     mensaje.textContent = 'El total de la compra supera el máximo permitido.';
                     return;
                 }

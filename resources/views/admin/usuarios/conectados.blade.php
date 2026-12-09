@@ -19,16 +19,26 @@
             </div>
         </div>
         <div class="card-body">
+            @if (session('success'))
+                <div class="alert alert-success" role="status">{{ session('success') }}</div>
+            @endif
+            @if (session('error'))
+                <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
+            @endif
+            @if ($errors->any())
+                <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
+            @endif
             @if ($error)
                 <div class="alert alert-danger" role="alert">{{ $error }}</div>
             @else
                 <p>Se muestran las sesiones con actividad en los últimos {{ $duracion }} minutos. Un usuario puede aparecer más de una vez.</p>
                 <table id="usuariosConectados" class="table table-sm table-bordered table-hover table-striped">
                     <thead>
-                        <tr class="bg-primary">
-                            <th>Usuario</th>
-                            <th>Dirección IP</th>
-                            <th>Última actividad</th>
+                        <tr class="bg-primary text-center">
+                            <th style="width: 35%;">Usuario</th>
+                            <th style="width: 25%;">Dirección IP</th>
+                            <th style="width: 25%;">Última actividad</th>
+                            <th style="width: 15%;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -37,6 +47,16 @@
                                 <td>{{ $sesion->usuario->name }}</td>
                                 <td>{{ $sesion->ip_address ?? 'No disponible' }}</td>
                                 <td data-order="{{ $sesion->last_activity }}">{{ \Carbon\Carbon::createFromTimestamp($sesion->last_activity, config('app.timezone'))->format('d/m/Y H:i:s') }}</td>
+                                <td class="text-center">
+                                    @if (auth()->user()->hasRole('Administrador'))
+                                        <form action="{{ route('usuarios.conectados.cerrar', $sesion->user_id) }}" method="POST" onsubmit="return confirm('¿Cerrar esta sesión? Se invalidará Recuérdame para este usuario en todos sus dispositivos.');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <input type="hidden" name="referencia" value="{{ $sesion->referencia }}">
+                                            <button type="submit" class="btn btn-danger btn-sm" aria-label="Cerrar sesión de {{ $sesion->usuario->name }}">Cerrar sesión</button>
+                                        </form>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -53,6 +73,7 @@
                 $('#usuariosConectados').DataTable({
                     pageLength: 10,
                     order: [[2, 'desc']],
+                    columnDefs: [{ targets: 3, orderable: false, searchable: false }],
                     responsive: true,
                     autoWidth: false,
                     language: {

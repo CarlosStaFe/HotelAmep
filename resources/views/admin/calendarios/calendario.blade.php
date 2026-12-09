@@ -29,7 +29,7 @@
                     <div class="col-md-2 ml-1">
                         <label for="fecha_inicio">CHECK-IN <b style="color: red;">(*)</b></label>
                         <input type="date" name="fecha_inicio" id="fecha_inicio" class="form-control" 
-                               value="{{ date('Y-m-d') }}" min="{{ date('Y-m-d') }}" required>
+                               value="{{ today()->subDays(2)->toDateString() }}" min="{{ today()->subDays(2)->toDateString() }}" required>
                         @error('fecha_inicio')
                             <small style="color: red">{{ $message }}</small>
                         @enderror
@@ -37,12 +37,12 @@
                     <div class="col-md-2 ml-1">
                         <label for="fecha_fin">CHECK-OUT <b style="color: red;">(*)</b></label>
                         <input type="date" name="fecha_fin" id="fecha_fin" class="form-control" 
-                               value="{{ date('Y-m-d', strtotime('+30 days')) }}" min="{{ date('Y-m-d') }}" required>
+                               value="{{ date('Y-m-d', strtotime('+30 days')) }}" min="{{ today()->subDays(2)->toDateString() }}" required>
                         @error('fecha_fin')
                             <small style="color: red">{{ $message }}</small>
                         @enderror
                     </div>
-                    <div class="col-md-1">
+                    <div class="col-md-2">
                         <label for="estado">ESTADO <b style="color: red;">(*)</b></label>
                         <select class="form-control" id="estado" name="estado" required>
                             <option value="Todas" selected>Todas</option>
@@ -54,7 +54,7 @@
                             <option value="Liberada">Liberada</option>
                         </select>
                     </div>
-                    <div class="col-md-1">
+                    <div class="col-md-2">
                         <label for="pasajeros">TOTAL PAX <b style="color: red;">(*)</b></label>
                         <select class="form-control" id="pasajeros" name="pasajeros" required>
                             <option value="0" selected>0</option>
@@ -469,7 +469,9 @@
 
         function limpiarFiltros() {
             const hoy = new Date();
-            const inicioDefault = hoy.toISOString().slice(0, 10);
+            const inicio = new Date(hoy);
+            inicio.setDate(inicio.getDate() - 2);
+            const inicioDefault = formatoFechaLocal(inicio);
             const finDefault = new Date(hoy.getTime() + 30 * 24 * 60 * 60 * 1000)
                 .toISOString()
                 .slice(0, 10);
@@ -516,7 +518,7 @@
                     return false;
                 }
 
-                if (Number(habitacion.plazas || 0) !== pasajeros) return false;
+                if (pasajeros !== 0 && Number(habitacion.plazas || 0) !== pasajeros) return false;
 
                 return true;
             });

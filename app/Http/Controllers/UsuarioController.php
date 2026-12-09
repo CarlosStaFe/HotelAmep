@@ -10,6 +10,8 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -39,12 +41,14 @@ class UsuarioController extends Controller
             ->whereNotNull('user_id')
             ->where('last_activity', '>=', now()->subMinutes($duracion)->timestamp)
             ->orderByDesc('last_activity')
-            ->get(['user_id', 'ip_address', 'last_activity']);
+            ->get(['id', 'user_id', 'ip_address', 'last_activity']);
         $usuarios = User::whereIn('id', $sesiones->pluck('user_id')->unique())
             ->get(['id', 'name'])->keyBy('id');
         $sesiones = $sesiones->filter(fn ($sesion) => $usuarios->has($sesion->user_id))
             ->map(function ($sesion) use ($usuarios) {
                 $sesion->usuario = $usuarios->get($sesion->user_id);
+                $sesion->referencia = $this->referenciaSesion($sesion->id);
+                unset($sesion->id);
 
                 return $sesion;
             });
@@ -54,6 +58,50 @@ class UsuarioController extends Controller
             'duracion' => $duracion,
             'error' => null,
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function cerrarSesionConectada(Request $request, User $usuario): RedirectResponse
+    {
+        abort_unless($request->user()->hasRole('Administrador'), 403);
+        abort_unless(config('session.driver') === 'database', 503, 'El cierre requiere sesiones almacenadas en la base de datos.');
+
+        $datos = $request->validate([
+            'referencia' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
+        ]);
+        $conexion = DB::connection(config('session.connection'));
+        $sesiones = $conexion->table(config('session.table'))
+            ->where('user_id', $usuario->id)
+            ->where('last_activity', '>=', now()->subMinutes((int) config('session.lifetime'))->timestamp)
+            ->get(['id']);
+        $sesion = $sesiones->first(fn ($sesion) => hash_equals($this->referenciaSesion($sesion->id), $datos['referencia']));
+        if (! $sesion) {
+            return redirect()->route('usuarios.conectados')->with('error', 'La sesión ya no está disponible.');
+        }
+
+        if ($usuario->getRememberToken()) {
+            $usuario->setRememberToken(Str::random(60));
+            $usuario->save();
+        }
+        $eliminada = $conexion->table(config('session.table'))->where('id', $sesion->id)
+            ->where('user_id', $usuario->id)->delete();
+        if (! $eliminada) {
+            return redirect()->route('usuarios.conectados')->with('error', 'La sesión ya no está disponible.');
+        }
+
+        if ($sesion->id === $request->session()->getId()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->with('status', 'Su sesión fue cerrada.');
+        }
+
+        return redirect()->route('usuarios.conectados')->with('success', 'Sesión cerrada correctamente.');
+    }
+
+    private function referenciaSesion(string $id): string
+    {
+        return hash_hmac('sha256', $id, config('app.key'));
     }
 
     public function create(): View

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Reserva;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -281,6 +282,19 @@ class CalendarioReservaTest extends TestCase
             ->assertSee('98')->assertSee('Ana Perez')
             ->assertSee('Ana Perez (Comanda: SI)')->assertSee('Reservada')
             ->assertSee(route('calendarios.calendario'), false);
+    }
+
+    public function test_calendario_permite_filtrar_desde_dos_dias_antes_de_hoy(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 12:00:00'));
+
+        $html = $this->actingAs(User::factory()->create())
+            ->get(route('calendarios.calendario'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(2, substr_count($html, 'min="2026-12-02"'));
+        $this->assertMatchesRegularExpression('/id="fecha_inicio"[^>]*value="2026-12-02"/', $html);
     }
 
     public function test_menu_muestra_asignadas_y_sus_acciones_apuntan_a_la_reserva_correspondiente(): void

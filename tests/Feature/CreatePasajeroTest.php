@@ -121,6 +121,17 @@ class CreatePasajeroTest extends TestCase
             ->get(route('pasajeros.show', $pasajeroId))
             ->assertOk()
             ->assertSee('value="1991-04-12"', false);
+
+        $this->put(route('pasajeros.update', $pasajeroId), [
+            'tipoDocumento' => 'DNI', 'documento' => '12345678', 'apelyNombre' => 'Perez Juan',
+            'usaComanda' => '1', 'fechaNacimiento' => '', 'telefono' => '', 'direccion' => '',
+            'cod_postal_id' => '', 'email' => '',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('pasajeros', [
+            'id' => $pasajeroId, 'fechaNacimiento' => null, 'telefono' => null,
+            'direccion' => null, 'cod_postal_id' => null, 'email' => null,
+        ]);
+        $this->get(route('pasajeros.edit', $pasajeroId))->assertOk();
     }
 
     public function test_passenger_can_be_created_from_form_data(): void
@@ -161,7 +172,53 @@ class CreatePasajeroTest extends TestCase
         ]);
     }
 
-    public function test_birth_date_is_required_and_must_be_valid_for_creation_and_update(): void
+    public function test_pasajero_puede_crearse_y_actualizarse_solo_con_campos_obligatorios(): void
+    {
+        $user = User::factory()->create();
+        $datos = [
+            'tipoDocumento' => 'DNI', 'documento' => '12345678',
+            'apelyNombre' => 'Perez Juan', 'usaComanda' => '0',
+        ];
+        $this->actingAs($user)->post(route('pasajeros.store'), $datos)
+            ->assertRedirect(route('pasajeros.index'))->assertSessionHasNoErrors();
+        $pasajero = DB::table('pasajeros')->where('documento', '12345678')->first();
+        $this->assertNotNull($pasajero);
+        foreach (['fechaNacimiento', 'telefono', 'email', 'direccion', 'cod_postal_id'] as $campo) {
+            $this->assertNull($pasajero->$campo);
+        }
+        $this->get(route('pasajeros.edit', $pasajero->id))->assertOk();
+        $this->get(route('pasajeros.show', $pasajero->id))->assertOk()->assertSee('N/A');
+        $this->put(route('pasajeros.update', $pasajero->id), array_merge($datos, ['apelyNombre' => 'Perez Ana']))
+            ->assertRedirect(route('pasajeros.index'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('pasajeros', [
+            'id' => $pasajero->id, 'apelyNombre' => 'Perez Ana', 'telefono' => null,
+            'direccion' => null, 'cod_postal_id' => null, 'fechaNacimiento' => null, 'email' => null,
+        ]);
+    }
+
+    public function test_los_formularios_solo_exigen_los_campos_obligatorios(): void
+    {
+        $usuario = User::factory()->create();
+        $pasajero = DB::table('pasajeros')->insertGetId([
+            'tipoDocumento' => 'DNI', 'documento' => '12345678', 'apelyNombre' => 'Prueba',
+            'usaComanda' => false, 'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $this->actingAs($usuario);
+        foreach ([route('pasajeros.create'), route('pasajeros.edit', $pasajero)] as $ruta) {
+            $response = $this->get($ruta)->assertOk();
+            $html = new \DOMDocument();
+            $html->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($html);
+            foreach (['tipoDocumento', 'documento', 'apelyNombre', 'usaComanda'] as $campo) {
+                $this->assertTrue($xpath->query('//*[@name="'.$campo.'"]')->item(0)->hasAttribute('required'));
+            }
+            foreach (['fechaNacimiento', 'telefono', 'email', 'direccion', 'provincia', 'localidad', 'cod_postal_id'] as $campo) {
+                $this->assertFalse($xpath->query('//*[@name="'.$campo.'"]')->item(0)->hasAttribute('required'));
+            }
+        }
+    }
+
+    public function test_campos_obligatorios_y_datos_opcionales_invalidos_se_rechazan(): void
     {
         $user = User::factory()->create();
         $localidadId = DB::table('localidades')->insertGetId([
@@ -187,12 +244,17 @@ class CreatePasajeroTest extends TestCase
             'fecha_actualizacion' => now(),
         ]));
 
-        foreach (['', '2026-02-30'] as $fecha) {
-            $payload = array_merge($datos, ['fechaNacimiento' => $fecha]);
-            $this->actingAs($user)->post(route('pasajeros.store'), $payload)
-                ->assertSessionHasErrors('fechaNacimiento');
-            $this->actingAs($user)->put(route('pasajeros.update', $pasajeroId), $payload)
-                ->assertSessionHasErrors('fechaNacimiento');
+        $this->actingAs($user);
+        foreach (['tipoDocumento', 'documento', 'apelyNombre', 'usaComanda'] as $campo) {
+            $payload = $datos;
+            unset($payload[$campo]);
+            $this->post(route('pasajeros.store'), $payload)->assertSessionHasErrors($campo);
+            $this->put(route('pasajeros.update', $pasajeroId), $payload)->assertSessionHasErrors($campo);
+        }
+        foreach (['fechaNacimiento' => '2026-02-30', 'email' => 'invalido', 'cod_postal_id' => 999999] as $campo => $valor) {
+            $payload = array_merge($datos, [$campo => $valor]);
+            $this->post(route('pasajeros.store'), $payload)->assertSessionHasErrors($campo);
+            $this->put(route('pasajeros.update', $pasajeroId), $payload)->assertSessionHasErrors($campo);
         }
 
         $this->assertDatabaseCount('pasajeros', 1);

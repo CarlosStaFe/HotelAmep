@@ -52,24 +52,27 @@
                                 @enderror
                             </div>
                             <div class="col-md-3 mb-3">
-                                <label for="telefono" class="form-label">Teléfono <b style="color: red;">(*)</b></label>
+                                <label for="telefono" class="form-label">Teléfono</label>
                                 <input type="text" class="form-control" id="telefono" name="telefono"
-                                    placeholder="Ingrese teléfono del pasajero" value="{{ old('telefono', $pasajero->telefono) }}" required>
+                                    placeholder="Ingrese teléfono del pasajero" value="{{ old('telefono', $pasajero->telefono) }}">
+                                @error('telefono')
+                                    <small class="text-danger">{{ $message }}</small>
+                                @enderror
                             </div>
                         </div>
                         <div class="row mb-3">
                             <div class="col-md-2 col-sm-2">
-                                <label for="fechaNacimiento" class="form-label">Fecha de Nacimiento <b style="color: red;">(*)</b></label>
+                                <label for="fechaNacimiento" class="form-label">Fecha Nacim.</label>
                                 <input type="date" class="form-control" id="fechaNacimiento" name="fechaNacimiento"
-                                    placeholder="Ingrese fecha de nacimiento del pasajero" value="{{ old('fechaNacimiento', $pasajero->fechaNacimiento) }}" required>
+                                    placeholder="Ingrese fecha de nacimiento del pasajero" value="{{ old('fechaNacimiento', $pasajero->fechaNacimiento) }}">
                                 @error('fechaNacimiento')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
                             </div>
                             <div class="col-md-4 col-sm-4">
-                                <label for="email" class="form-label">Email <b style="color: red;">(*)</b></label>
+                                <label for="email" class="form-label">Email</label>
                                 <input type="email" class="form-control" id="email" name="email"
-                                    placeholder="Ingrese email del pasajero" value="{{ old('email', $pasajero->email) }}" required>
+                                    placeholder="Ingrese email del pasajero" value="{{ old('email', $pasajero->email) }}">
                                 @error('email')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
@@ -88,18 +91,21 @@
                         </div>
                         <div class="row">
                             <div class="col-md-4">
-                                <label for="direccion" class="form-label">Domicilio <b style="color: red;">(*)</b></label>
+                                <label for="direccion" class="form-label">Domicilio</label>
                                 <input type="text" class="form-control" id="direccion" name="direccion"
-                                    placeholder="Ingrese domicilio del proveedor" value="{{ old('direccion', $pasajero->direccion) }}" required>
+                                    placeholder="Ingrese domicilio del proveedor" value="{{ old('direccion', $pasajero->direccion) }}">
                                 @error('direccion')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
                             </div>
                             <div class="col-md-2">
                                 <div class="form-group">
-                                    <label for="provincia">Provincia <b style="color: red;">(*)</b></label>
+                                    <label for="provincia">Provincia</label>
                                     <select type="text" class="form-control" value="{{strtoupper($pasajero->localidad->provincia ?? 'N/A')}}" id="provincia" name="provincia"       placeholder="Provincia">
-                                        <option value="{{$pasajero->localidad->id_prov}}">{{strtoupper($pasajero->localidad->provincia ?? 'N/A')}}</option>
+                                        <option value="">Elige provincia...</option>
+                                        @if ($pasajero->localidad)
+                                            <option value="{{ $pasajero->localidad->id_prov }}" @selected(old('provincia', $pasajero->localidad->id_prov) == $pasajero->localidad->id_prov)>{{ $pasajero->localidad->provincia }}</option>
+                                        @endif
                                         <option value="6">BUENOS AIRES</option>
                                         <option value="2">CABA</option>
                                         <option value="10">CATAMARCA</option>
@@ -132,9 +138,12 @@
                             </div>
                             <div class="col-md-4 col-sm-4">
                                 <div class="form-group">
-                                    <label for="localidad">Localidad <b style="color: red;">(*)</b></label>
+                                    <label for="localidad">Localidad</label>
                                     <select type="text" class="form-control" value="{{strtoupper($pasajero->localidad->localidad ?? 'N/A')}}" id="localidad" name="localidad"        placeholder="Localidad">
-                                        <option value="{{$pasajero->localidad->id_local}}">{{strtoupper($pasajero->localidad->localidad ?? 'N/A')}}</option>
+                                        <option value="">Seleccione localidad</option>
+                                        @if ($pasajero->localidad && old('localidad', $pasajero->localidad->id_local) == $pasajero->localidad->id_local)
+                                            <option value="{{ $pasajero->localidad->id_local }}" selected>{{ $pasajero->localidad->localidad }}</option>
+                                        @endif
                                     </select>
                                     @error('localidad')
                                         <small style="color: red">{{$message}}</small>
@@ -143,9 +152,12 @@
                             </div>
                             <div class="col-md-2 col-sm-2">
                                 <div class="form-group">
-                                    <label for="cod_postal_id">Cod.Postal <b style="color: red;">(*)</b></label>
+                                    <label for="cod_postal_id">Cod.Postal</label>
                                     <select type="text" class="form-control" value="{{$pasajero->localidad->cod_postal ?? 'N/A' }}" id="cod_postal_id" name="cod_postal_id" placeholder="Código">
-                                        <option value="{{$pasajero->localidad->id}}">{{strtoupper($pasajero->localidad->cod_postal ?? 'N/A')}}</option>
+                                        <option value="">Seleccione código postal</option>
+                                        @if ($pasajero->localidad && old('cod_postal_id', $pasajero->cod_postal_id) == $pasajero->cod_postal_id)
+                                            <option value="{{ $pasajero->cod_postal_id }}" selected>{{ $pasajero->localidad->cod_postal }}</option>
+                                        @endif
                                     </select>
                                     @error('cod_postal_id')
                                         <small style="color: red">{{$message}}</small>
@@ -187,9 +199,11 @@
                 select.innerHTML = `<option value="">${text}</option>`;
             };
 
-            const cargarLocalidades = async (idProv, localidadSeleccionada = '') => {
-                setDefaultOption(localidadSelect, 'Seleccione localidad');
-                setDefaultOption(codPostalSelect, 'Seleccione codigo postal');
+            const cargarLocalidades = async (idProv, localidadSeleccionada = '', restaurar = false) => {
+                if (!restaurar) {
+                    setDefaultOption(localidadSelect, 'Seleccione localidad');
+                    setDefaultOption(codPostalSelect, 'Seleccione codigo postal');
+                }
 
                 if (!idProv) {
                     return;
@@ -204,6 +218,7 @@
                     });
                     const localidades = await response.json();
 
+                    setDefaultOption(localidadSelect, 'Seleccione localidad');
                     localidades.forEach((item) => {
                         const option = document.createElement('option');
                         option.value = item.id_local;
@@ -217,15 +232,17 @@
                     });
 
                     if (localidadSelect.value) {
-                        await cargarCodigosPostales(localidadSelect.value, oldCodPostal);
+                        await cargarCodigosPostales(localidadSelect.value, oldCodPostal, restaurar);
                     }
                 } catch (error) {
                     console.error('Error al cargar localidades:', error);
                 }
             };
 
-            const cargarCodigosPostales = async (idLocal, codPostalSeleccionado = '') => {
-                setDefaultOption(codPostalSelect, 'Seleccione codigo postal');
+            const cargarCodigosPostales = async (idLocal, codPostalSeleccionado = '', restaurar = false) => {
+                if (!restaurar) {
+                    setDefaultOption(codPostalSelect, 'Seleccione codigo postal');
+                }
 
                 if (!idLocal) {
                     return;
@@ -240,6 +257,7 @@
                     });
                     const codigos = await response.json();
 
+                    setDefaultOption(codPostalSelect, 'Seleccione codigo postal');
                     codigos.forEach((item) => {
                         const option = document.createElement('option');
                         option.value = item.id;
@@ -266,7 +284,7 @@
 
             if (oldProvincia) {
                 provinciaSelect.value = String(oldProvincia);
-                cargarLocalidades(String(oldProvincia), oldLocalidad);
+                cargarLocalidades(String(oldProvincia), oldLocalidad, true);
             } else {
                 setDefaultOption(localidadSelect, 'Seleccione localidad');
                 setDefaultOption(codPostalSelect, 'Seleccione codigo postal');

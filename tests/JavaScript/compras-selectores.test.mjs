@@ -231,7 +231,7 @@ test('carga y quita artículos temporales y envía la lista al guardar', () => {
         assert.ok(vista.includes(`<th>${titulo}</th>`));
     }
     assert.deepEqual(JSON.parse(campos.detalles_json.value), [
-        { articulo_id: '111', precio: '2.55', cantidad: '3', vence: '2027-01-01' },
+        { articulo_id: '111', precio: '2.55', cantidad: '3', subtotal: '7.65', vence: '2027-01-01' },
     ]);
     assert.equal(campos.precio.value, '');
     assert.equal(campos.rubro_id.value, '1');
@@ -250,6 +250,22 @@ test('carga y quita artículos temporales y envía la lista al guardar', () => {
     campos.formCompra.handlers.submit({ preventDefault() { prevenido = true; } });
     assert.equal(prevenido, false);
     assert.equal(campos.guardarCompra.disabled, true);
+});
+
+test('carga cantidades decimales en la tabla temporal', () => {
+    const campos = entornoCarga();
+    campos.rubro_id.value = '1';
+    campos.subrubro_id.value = '11';
+    campos.articulo_id.value = '111';
+    campos.precio.value = '4.00';
+    campos.cantidad.value = '1.125';
+    campos.subtotal.value = '4.50';
+
+    campos.cargarArticulo.handlers.click();
+
+    assert.equal(campos.totalCompra.textContent, '4.50');
+    assert.equal(campos.tablaDetalles.children[0].children[3].textContent, '1.125');
+    assert.equal(JSON.parse(campos.detalles_json.value)[0].cantidad, '1.125');
 });
 
 test('acepta el precio máximo de movimientos y rechaza uno superior', () => {

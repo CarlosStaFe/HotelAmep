@@ -480,6 +480,96 @@ class CompraTest extends TestCase
         $this->assertSame(0, DB::table('movimientos')->count());
     }
 
+    public function test_guarda_cantidades_decimales_y_actualiza_stock_con_milesimas(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $stock = DB::table('stocks')->insertGetId([
+            'articulo_id' => $articulos[0], 'punto' => 'Deposito', 'cantidad' => '5.125',
+            'precioCto' => 1, 'precioVta' => 20,
+        ]);
+        $usuario = User::factory()->create();
+        $detalle = [['articulo_id' => $articulos[0], 'precio' => '4.00', 'cantidad' => '1.125']];
+
+        $this->actingAs($usuario)->post(route('compras.store'), $this->encabezado($proveedor, $detalle))
+            ->assertRedirect(route('compras.create'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('detallecpras', [
+            'articulo_id' => $articulos[0], 'cantidad' => '1.125', 'precio' => '4.00', 'subtotal' => '4.50',
+        ]);
+        $this->assertDatabaseHas('stocks', ['id' => $stock, 'cantidad' => '6.250', 'precioCto' => '4.00']);
+        $this->assertDatabaseHas('movimientos', [
+            'articulo_id' => $articulos[0], 'tipo' => 'Compra', 'cantidad' => '1.125',
+        ]);
+
+        $detalle[0]['cantidad'] = '1.1234';
+        $this->post(route('compras.store'), $this->encabezado($proveedor, $detalle))
+            ->assertSessionHasErrors('detalles.0.cantidad');
+    }
+
+    public function test_guarda_subtotales_ajustados_y_suma_sin_modificar_precios_ni_cantidades(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $detalles = [
+            ['articulo_id' => $articulos[0], 'precio' => '2.50', 'cantidad' => 2, 'subtotal' => '6.00'],
+            ['articulo_id' => $articulos[1], 'precio' => '3.00', 'cantidad' => 1, 'subtotal' => '2.00'],
+            ['articulo_id' => $articulos[1], 'precio' => '0.50', 'cantidad' => 1, 'subtotal' => '0.00'],
+            ['articulo_id' => $articulos[0], 'precio' => '1.25', 'cantidad' => 2],
+        ];
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('compras.store'), $this->encabezado($proveedor, $detalles) + ['total' => '0.01'])
+            ->assertRedirect(route('compras.create'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('compras', ['proveedor_id' => $proveedor, 'total' => 10.50]);
+        foreach ([
+            [$articulos[0], 2.50, 2, 6.00],
+            [$articulos[1], 3.00, 1, 2.00],
+            [$articulos[1], 0.50, 1, 0.00],
+            [$articulos[0], 1.25, 2, 2.50],
+        ] as [$articulo, $precio, $cantidad, $subtotal]) {
+            $this->assertDatabaseHas('detallecpras', compact('precio', 'cantidad', 'subtotal') + ['articulo_id' => $articulo]);
+            $this->assertDatabaseHas('movimientos', compact('precio', 'cantidad') + ['articulo_id' => $articulo, 'tipo' => 'Compra']);
+        }
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[0], 'punto' => 'Deposito', 'cantidad' => 4, 'precioCto' => 1.25]);
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[1], 'punto' => 'Deposito', 'cantidad' => 2, 'precioCto' => 0.50]);
+    }
+
+    public function test_rechaza_subtotales_invalidos_y_ajustes_mayores_a_un_peso(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $this->actingAs(User::factory()->create());
+        $detalle = ['articulo_id' => $articulos[0], 'precio' => '5.00', 'cantidad' => 1];
+
+        foreach (['-1', '1.001', '10000000000000.00', '', null, ['5.00']] as $subtotal) {
+            $this->post(route('compras.store'), $this->encabezado($proveedor, [$detalle + ['subtotal' => $subtotal]]))
+                ->assertSessionHasErrors('detalles.0.subtotal');
+        }
+        foreach (['3.99', '6.01'] as $subtotal) {
+            $this->post(route('compras.store'), $this->encabezado($proveedor, [$detalle + ['subtotal' => $subtotal]]))
+                ->assertSessionHasErrors(['detalles_json' => 'El subtotal no puede diferir en más de $1 del precio por la cantidad.']);
+        }
+        $this->assertSame(0, DB::table('compras')->count());
+        $this->assertSame(0, DB::table('detallecpras')->count());
+        $this->assertSame(0, DB::table('stocks')->count());
+        $this->assertSame(0, DB::table('movimientos')->count());
+    }
+
+    public function test_rechaza_total_que_excede_el_maximo_con_subtotales_ajustados(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $detalles = [
+            ['articulo_id' => $articulos[0], 'precio' => '99999999.99', 'cantidad' => 100000, 'subtotal' => '9999999999001.00'],
+            ['articulo_id' => $articulos[1], 'precio' => '999.00', 'cantidad' => 1, 'subtotal' => '999.00'],
+        ];
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('compras.store'), $this->encabezado($proveedor, $detalles))
+            ->assertSessionHasErrors(['detalles_json' => 'El total de la compra supera el máximo permitido.']);
+        $this->assertSame(0, DB::table('compras')->count());
+        $this->assertSame(0, DB::table('stocks')->count());
+    }
+
     public function test_crea_stock_si_no_existe_y_acepta_precio_cero(): void
     {
         [$proveedor, $articulos] = $this->datos();
@@ -583,7 +673,7 @@ class CompraTest extends TestCase
     public function test_conserva_los_articulos_temporales_si_falla_la_cabecera(): void
     {
         [$proveedor, $articulos] = $this->datos();
-        $detalles = [['articulo_id' => $articulos[0], 'precio' => '2.50', 'cantidad' => 2, 'vence' => '2027-01-01']];
+        $detalles = [['articulo_id' => $articulos[0], 'precio' => '2.50', 'cantidad' => 2, 'subtotal' => '5.25', 'vence' => '2027-01-01']];
         $datos = $this->encabezado($proveedor, $detalles);
         $datos['fechaCompra'] = '';
 

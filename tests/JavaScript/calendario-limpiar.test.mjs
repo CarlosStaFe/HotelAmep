@@ -36,6 +36,11 @@ test('Limpiar restablece los filtros, el calendario y las habitaciones del modal
     };
     const contexto = vm.createContext({
         document: { getElementById(id) { return campos[id] ?? null; } },
+        Date: class extends Date {
+            constructor(...args) {
+                super(...(args.length ? args : [2027, 0, 1, 12]));
+            }
+        },
         Option: function (texto, value) { this.text = texto; this.value = value; },
         calendario,
         habitacionesFiltradasActuales: [{ id: 10, numero: 1 }],
@@ -48,7 +53,7 @@ test('Limpiar restablece los filtros, el calendario y las habitaciones del modal
 
     assert.equal(campos.estado.selectedIndex, 0);
     assert.equal(campos.pasajeros.selectedIndex, 0);
-    assert.match(campos.fecha_inicio.value, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(campos.fecha_inicio.value, '2026-12-30');
     assert.match(campos.fecha_fin.value, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(calendario.fecha, campos.fecha_inicio.value);
     assert.equal(fuentes[0].removed, true);
@@ -125,6 +130,21 @@ test('Buscar mantiene todos los estados y pinta de blanco los distintos del eleg
     contexto.filtrarCalendario();
     assert.equal(fuentes.length, 1);
     assert.equal(fuentes[0].items[0].color, '#AAAA00');
+    assert.equal(fuentes[0].items[1].color, '#00AA00');
+
+    campos.pasajeros.value = '0';
+    campos.estado.value = 'Reservada';
+    contexto.filtrarCalendario();
+    assert.equal(fuentes[0].items.length, 3);
+    assert.equal(fuentes[0].items[0].color, '#AAAA00');
+    assert.equal(fuentes[0].items[1].color, '#FFFFFF');
+    assert.equal(fuentes[0].items[2].color, '#AAAA00');
+    assert.equal(contexto.habitacionesFiltradasActuales.length, 2);
+    assert.match(mensaje.textContent, /2 habitación/);
+
+    campos.estado.value = 'Todas';
+    contexto.filtrarCalendario();
+    assert.equal(fuentes[0].items.length, 3);
     assert.equal(fuentes[0].items[1].color, '#00AA00');
 
     campos.fecha_fin.value = '2026-11-01';

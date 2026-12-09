@@ -109,24 +109,39 @@ class CompraController extends Controller
 
         $detalles = Validator::make(['detalles' => $detalles], [
             'detalles' => 'required|array|min:1',
-            'detalles.*' => 'required|array:articulo_id,precio,cantidad,vence',
+            'detalles.*' => 'required|array:articulo_id,precio,cantidad,subtotal,vence',
             'detalles.*.articulo_id' => 'required|integer|exists:articulos,id',
             'detalles.*.precio' => ['required', 'numeric', 'max:99999999.99', 'regex:/\A\d{1,10}(?:\.\d{1,2})?\z/'],
-            'detalles.*.cantidad' => 'required|integer|min:1|max:999999999',
+            'detalles.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999999.999', 'regex:/\A\d{1,9}(?:\.\d{1,3})?\z/'],
+            'detalles.*.subtotal' => ['sometimes', 'required', 'numeric', 'regex:/\A\d{1,13}(?:\.\d{1,2})?\z/'],
             'detalles.*.vence' => 'nullable|date_format:Y-m-d',
         ], [
             'detalles.*.precio.max' => 'El precio unitario no puede superar 99.999.999,99.',
+            'detalles.*.subtotal.required' => 'Ingrese un subtotal válido.',
+            'detalles.*.subtotal.numeric' => 'Ingrese un subtotal válido.',
+            'detalles.*.subtotal.regex' => 'El subtotal debe ser positivo o cero, con hasta dos decimales y no superar 9.999.999.999.999,99.',
         ])->validate()['detalles'];
 
         $total = 0;
         foreach ($detalles as &$detalle) {
             [$entero, $decimal] = array_pad(explode('.', (string) $detalle['precio'], 2), 2, '');
             $centavos = (int) $entero * 100 + (int) str_pad($decimal, 2, '0');
-            $cantidad = (int) $detalle['cantidad'];
-            if ($centavos > intdiv(999999999999999 - $total, $cantidad)) {
+            $cantidadMil = $this->aMilesimas($detalle['cantidad']);
+            if ($centavos > intdiv(999999999999999 * 1000 + 500, $cantidadMil)) {
                 throw ValidationException::withMessages(['detalles_json' => 'El total de la compra supera el máximo permitido.']);
             }
-            $subtotal = $centavos * $cantidad;
+            $calculado = intdiv($centavos * $cantidadMil + 500, 1000);
+            $subtotal = $calculado;
+            if (array_key_exists('subtotal', $detalle)) {
+                [$entero, $decimal] = array_pad(explode('.', (string) $detalle['subtotal'], 2), 2, '');
+                $subtotal = (int) $entero * 100 + (int) str_pad($decimal, 2, '0');
+                if (abs($subtotal - $calculado) > 100) {
+                    throw ValidationException::withMessages(['detalles_json' => 'El subtotal no puede diferir en más de $1 del precio por la cantidad.']);
+                }
+            }
+            if ($subtotal > 999999999999999 - $total) {
+                throw ValidationException::withMessages(['detalles_json' => 'El total de la compra supera el máximo permitido.']);
+            }
             $total += $subtotal;
             $detalle['subtotal_calculado'] = $this->formatearCentavos($subtotal);
         }
@@ -162,7 +177,7 @@ class CompraController extends Controller
                     $signo = str_starts_with($cantidadStock, '-') ? -1 : 1;
                     [$entero, $decimal] = array_pad(explode('.', ltrim($cantidadStock, '-'), 2), 2, '');
                     $actual = $signo * ((int) $entero * 1000 + (int) str_pad($decimal, 3, '0'));
-                    $nuevaCantidad = $actual + (int) $detalle['cantidad'] * 1000;
+                    $nuevaCantidad = $actual + $this->aMilesimas($detalle['cantidad']);
                     if ($nuevaCantidad > 999999999999 || $nuevaCantidad < -999999999999) {
                         throw ValidationException::withMessages(['detalles_json' => 'La cantidad supera el máximo de stock permitido.']);
                     }
@@ -217,5 +232,12 @@ class CompraController extends Controller
     private function formatearCentavos(int $centavos): string
     {
         return intdiv($centavos, 100).'.'.str_pad((string) ($centavos % 100), 2, '0', STR_PAD_LEFT);
+    }
+
+    private function aMilesimas(string|int|float $cantidad): int
+    {
+        [$entero, $decimal] = array_pad(explode('.', (string) $cantidad, 2), 2, '');
+
+        return (int) $entero * 1000 + (int) str_pad($decimal, 3, '0');
     }
 }

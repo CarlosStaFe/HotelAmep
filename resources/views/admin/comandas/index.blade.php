@@ -28,9 +28,9 @@
                         <thead>
                             <tr style="background-color: #007bff; color: white; text-align: center;">
                                 <th>Nro.</th>
-                                <th>Fecha y hora</th>
+                                <th>Fec./Hora</th>
                                 <th>Habitación</th>
-                                <th>Punto de venta</th>
+                                <th>Punto</th>
                                 <th>Pasajero</th>
                                 <th>Artículo</th>
                                 <th>Cantidad</th>
@@ -84,8 +84,8 @@
                 </div>
                 <form action="{{ route('comandas.cerrar') }}" method="POST">
                     @csrf
-                <div class="d-flex flex-wrap align-items-end mb-3">
-                    <div class="mr-3">
+                <div class="d-flex flex-wrap align-items-end mb-1">
+                    <div class="mr-1 col-md-1">
                         <label for="habitacionCerrar">Habitación</label>
                         <select id="habitacionCerrar" name="habitacion" class="form-control">
                             <option value="">Seleccione habitación</option>
@@ -94,30 +94,30 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="ml-3">
-                        <label for="totalComandaAbierta">Total comanda</label>
+                    <div class="ml-1 col-md-2">
+                        <label for="totalComandaAbierta">Total</label>
                         <input type="text" id="totalComandaAbierta" class="form-control" readonly>
                     </div>
-                    <div class="ml-3">
+                    <div class="ml-1 col-md-2">
                         <label for="efectivo">Efectivo</label>
                         <input type="text" id="efectivo" name="efectivo" class="form-control" inputmode="decimal" aria-describedby="pagosMensaje" value="{{ old('efectivo') }}">
                     </div>
-                    <div class="ml-3">
-                        <label for="transferencia">Transferencia</label>
+                    <div class="ml-1 col-md-2">
+                        <label for="transferencia">Transf.</label>
                         <input type="text" id="transferencia" name="transferencia" class="form-control" inputmode="decimal" aria-describedby="pagosMensaje" value="{{ old('transferencia') }}">
                     </div>
-                    <div class="ml-3">
+                    <div class="ml-1 col-md-2">
                         <label for="tarjeta">Tarjeta</label>
                         <input type="text" id="tarjeta" name="tarjeta" class="form-control" inputmode="decimal" aria-describedby="pagosMensaje" value="{{ old('tarjeta') }}">
                     </div>
-                    <div class="ml-3">
-                        <label for="total">Total Pagado</label>
+                    <div class="ml-1 col-md-1">
+                        <label for="total">Pagado</label>
                         <input type="text" id="total" name="total" class="form-control" value="0.00" readonly>
                     </div>
-                    <div class="ml-3">
+                    <div class="ml-1">
                         <button type="button" id="listarComanda" class="btn btn-info">Listar</button>
                     </div>
-                    <div class="ml-3">
+                    <div class="ml-1">
                         <button type="submit" id="cerrarComanda" class="btn btn-warning">Cerrar</button>
                     </div>
                 </div>

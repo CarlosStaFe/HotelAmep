@@ -51,6 +51,9 @@ Route::post('/admin/usuarios/create', [App\Http\Controllers\UsuarioController::c
 Route::get('/admin/usuarios/conectados', [App\Http\Controllers\UsuarioController::class, 'conectados'])
 ->name('usuarios.conectados')
 ->middleware('auth');
+Route::delete('/admin/usuarios/conectados/{usuario}/sesion', [App\Http\Controllers\UsuarioController::class, 'cerrarSesionConectada'])
+->name('usuarios.conectados.cerrar')
+->middleware('auth');
 Route::get('/admin/usuarios/{id}', [App\Http\Controllers\UsuarioController::class, 'show'])
 ->name('usuarios.show')
 ->middleware('auth');
