@@ -235,6 +235,9 @@ Route::post('/admin/calendarios/reservar', [App\Http\Controllers\CalendarioContr
 Route::patch('/admin/reservas/{reserva}/estado', [App\Http\Controllers\ReservaController::class, 'cambiarEstado'])
 ->name('reservas.cambiar-estado')
 ->middleware('auth');
+Route::patch('/admin/reservas/{reserva}/habitacion', [App\Http\Controllers\ReservaController::class, 'cambiarHabitacion'])
+->name('reservas.cambiar-habitacion')
+->middleware('auth');
 
 //RUTAS PARA PASAJEROS
 Route::get('/admin/pasajeros/index', [App\Http\Controllers\PasajeroController::class, 'index'])

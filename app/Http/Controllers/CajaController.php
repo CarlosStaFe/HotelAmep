@@ -23,6 +23,7 @@ class CajaController extends Controller
 
     public function actualizarControl(Request $request, Caja $caja): RedirectResponse
     {
+        abort_unless($request->user()->hasAnyRole(['Administrador', 'Auditor', 'Contador']), 403);
         $datos = $request->validate([
             'controlado' => ['required', 'boolean'],
         ]);

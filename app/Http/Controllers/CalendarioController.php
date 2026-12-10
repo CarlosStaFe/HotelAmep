@@ -26,7 +26,37 @@ class CalendarioController extends Controller
             ->orderBy('habitaciones.numero')
             ->get();
 
-        return view('admin.calendarios.index', compact('reservas'));
+        $habitaciones = Habitacion::where('venta', true)->orderBy('numero')->get(['id', 'numero']);
+        $eventos = Calendario::whereIn('habitacion_id', $habitaciones->pluck('id'))
+            ->get(['habitacion_id', 'start', 'estado'])
+            ->groupBy('habitacion_id');
+        $reservasPorHabitacion = $reservas->groupBy('habitacion_id');
+
+        $disponibles = $reservas->mapWithKeys(function (Reserva $reserva) use ($habitaciones, $eventos, $reservasPorHabitacion) {
+            $dias = collect();
+            for ($dia = Carbon::parse($reserva->fecha_inicio)->startOfDay(), $fin = Carbon::parse($reserva->fecha_fin)->startOfDay(); $dia->lte($fin); $dia->addDay()) {
+                $dias->push($dia->toDateString());
+            }
+            $ids = $habitaciones->filter(function ($habitacion) use ($reserva, $dias, $eventos, $reservasPorHabitacion) {
+                if ($habitacion->id === $reserva->habitacion_id) {
+                    return false;
+                }
+                $delDestino = $eventos->get($habitacion->id, collect())->filter(
+                    fn ($evento) => $dias->contains(Carbon::parse($evento->start)->toDateString())
+                );
+                $fechas = $delDestino->map(fn ($evento) => Carbon::parse($evento->start)->toDateString())->unique();
+
+                return $fechas->count() === $dias->count()
+                    && $delDestino->every(fn ($evento) => $evento->estado === 'Disponible')
+                    && ! $reservasPorHabitacion->get($habitacion->id, collect())->contains(
+                        fn ($otra) => $otra->fecha_inicio <= $reserva->fecha_fin && $otra->fecha_fin >= $reserva->fecha_inicio
+                    );
+            })->pluck('id')->values();
+
+            return [$reserva->id => $ids];
+        });
+
+        return view('admin.calendarios.index', compact('reservas', 'habitaciones', 'disponibles'));
     }
 
     public function calendario()

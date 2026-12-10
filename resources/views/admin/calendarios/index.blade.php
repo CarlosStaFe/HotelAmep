@@ -67,6 +67,7 @@
                                                 <input type="hidden" name="estado" value="Confirmada">
                                                 <button type="submit" class="btn btn-success" title="Marcar confirmada" aria-label="Marcar reserva como confirmada" @disabled($reserva->estado !== 'Reservada')><i class="bi bi-currency-dollar"></i></button>
                                             </form>
+                                            <button type="button" class="btn btn-warning cambiar-habitacion" title="Cambiar habitación" aria-label="Cambiar la habitación de la reserva" data-toggle="modal" data-target="#cambiarHabitacionModal" data-url="{{ route('reservas.cambiar-habitacion', $reserva) }}" data-actual="{{ $reserva->habitacion_id }}" data-disponibles="{{ json_encode($disponibles[$reserva->id]) }}" data-numero="{{ $reserva->habitacion->numero ?? 'N/A' }}" @disabled(!in_array($reserva->estado, ['Reservada', 'Confirmada', 'Ocupada'], true))><i class="bi bi-arrow-left-right"></i></button>
                                             <form action="{{ route('reservas.cambiar-estado', $reserva) }}" method="POST">
                                                 @csrf
                                                 @method('PATCH')
@@ -77,7 +78,7 @@
                                                 @csrf
                                                 @method('PATCH')
                                                 <input type="hidden" name="estado" value="Liberada">
-                                                <button type="submit" class="btn" style="background-color: #A69F9F; color: #fff;" title="Marcar liberada" aria-label="Marcar reserva como liberada" @disabled($reserva->estado !== 'Ocupada')><i class="bi bi-person-walking"></i></button>
+                                                <button type="submit" class="btn" style="background-color: #FD7E14; border-color: #FD7E14; color: #fff;" title="Marcar liberada" aria-label="Marcar reserva como liberada" @disabled($reserva->estado !== 'Ocupada')><i class="bi bi-person-walking"></i></button>
                                             </form>
                                             <form action="{{ route('reservas.cambiar-estado', $reserva) }}" method="POST" onsubmit="return confirm('Se liberarán las fechas y se eliminará la reserva. ¿Continuar?');">
                                                 @csrf
@@ -93,6 +94,38 @@
                     </table>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="cambiarHabitacionModal" tabindex="-1" role="dialog" aria-labelledby="cambiarHabitacionTitulo" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <form id="cambiarHabitacionForm" method="POST">
+                @csrf
+                @method('PATCH')
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="cambiarHabitacionTitulo">Cambiar habitación</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Habitación actual: <strong id="habitacionActual"></strong></p>
+                        <label for="nuevaHabitacion">Nueva habitación <b style="color: red;">(*)</b></label>
+                        <select class="form-control" id="nuevaHabitacion" name="habitacion_id" required>
+                            <option value="">Seleccione habitación</option>
+                            @foreach ($habitaciones as $habitacion)
+                                <option value="{{ $habitacion->id }}">{{ $habitacion->numero }}</option>
+                            @endforeach
+                        </select>
+                        <small id="sinHabitaciones" class="text-danger d-none">No hay habitaciones disponibles para las fechas de esta reserva.</small>
+                    </div>
+                    <div class="modal-footer">
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary">Cambiar</button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 @stop
@@ -165,6 +198,17 @@
 
 @section('js')
     <script>
+        $(document).on('click', '.cambiar-habitacion', function() {
+            const boton = $(this);
+            $('#cambiarHabitacionForm').attr('action', boton.data('url'));
+            $('#habitacionActual').text(boton.data('numero'));
+            const disponibles = (boton.data('disponibles') || []).map(String);
+            $('#nuevaHabitacion').val('').find('option').each(function() {
+                const oculta = this.value !== '' && !disponibles.includes(this.value);
+                $(this).prop('hidden', oculta).prop('disabled', oculta);
+            });
+            $('#sinHabitaciones').toggleClass('d-none', disponibles.length > 0);
+        });
         $(function() {
             $("#example1").DataTable({
                 "pageLength": 10,
@@ -187,34 +231,8 @@
                 },
                 "responsive": true,
                 "lengthChange": true,
-                "autoWidth": false,
-                buttons: [{
-                        text: '<i class="fas fa-copy"></i> COPIAR',
-                        extend: 'copy',
-                        className: 'btn btn-default'
-                    },
-                    {
-                        text: '<i class="fas fa-file-pdf"></i> PDF',
-                        extend: 'pdf',
-                        className: 'btn btn-danger'
-                    },
-                    {
-                        text: '<i class="fas fa-file-csv"></i> CSV',
-                        extend: 'csv',
-                        className: 'btn btn-info'
-                    },
-                    {
-                        text: '<i class="fas fa-file-excel"></i> EXCEL',
-                        extend: 'excel',
-                        className: 'btn btn-success'
-                    },
-                    {
-                        text: '<i class="fas fa-print"></i> IMPRIMIR',
-                        extend: 'print',
-                        className: 'btn btn-warning'
-                    }
-                ]
-            }).buttons().container().appendTo('#example1_wrapper .row:eq(0)');
+                "autoWidth": false
+            });
         });
     </script>
 @stop

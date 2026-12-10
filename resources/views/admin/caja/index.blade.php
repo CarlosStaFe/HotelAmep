@@ -43,7 +43,7 @@
                 </thead>
                 <tbody>
                     @foreach ($cajas as $caja)
-                        <tr>
+                        <tr class="{{ $caja->controlado ? 'caja-controlada' : '' }}">
                             <td class="text-right">{{ $caja->id }}</td>
                             <td data-order="{{ $caja->checkin }}">{{ \Carbon\Carbon::parse($caja->checkin)->format('d/m/Y') }}</td>
                             <td data-order="{{ $caja->checkout }}">{{ \Carbon\Carbon::parse($caja->checkout)->format('d/m/Y') }}</td>
@@ -56,14 +56,18 @@
                             <td data-order="{{ $caja->created_at }}">{{ $caja->created_at ? \Carbon\Carbon::parse($caja->created_at)->format('d/m/Y H:i:s') : '-' }}</td>
                             <td data-order="{{ $caja->updated_at }}">{{ $caja->updated_at ? \Carbon\Carbon::parse($caja->updated_at)->format('d/m/Y H:i:s') : '-' }}</td>
                             <td class="text-center" data-order="{{ $caja->controlado }}">
-                                <form action="{{ route('caja.control', $caja->id) }}" method="POST">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="controlado" value="{{ $caja->controlado ? '0' : '1' }}">
-                                    <button type="submit" class="btn {{ $caja->controlado ? 'btn-success' : 'btn-danger' }} btn-sm">
-                                        {{ $caja->controlado ? 'Controlado' : 'Sin Controlar' }}
-                                    </button>
-                                </form>
+                                @if (auth()->user()->hasAnyRole(['Administrador', 'Auditor', 'Contador']))
+                                    <form action="{{ route('caja.control', $caja->id) }}" method="POST">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="controlado" value="{{ $caja->controlado ? '0' : '1' }}">
+                                        <button type="submit" class="btn {{ $caja->controlado ? 'btn-success' : 'btn-danger' }} btn-sm">
+                                            {{ $caja->controlado ? 'Controlado' : 'Sin Controlar' }}
+                                        </button>
+                                    </form>
+                                @elseif ($caja->controlado)
+                                    Controlado
+                                @endif
                             </td>
                         </tr>
                     @endforeach
@@ -71,6 +75,14 @@
             </table>
         </div>
     </div>
+@stop
+
+@section('css')
+    <style>
+        #tablaCaja tbody tr.caja-controlada > td {
+            background-color: #d4f5d4 !important;
+        }
+    </style>
 @stop
 
 @section('js')

@@ -111,7 +111,22 @@ class ComandaGuardarTest extends TestCase
             $this->assertDatabaseHas('comandas', ['id' => $id, 'estado' => 'Abierta']);
         }
 
-        $this->post(route('comandas.cerrar'), ['habitacion' => '03', 'efectivo' => '10'])
+        $nueva = DB::table('habitaciones')->insertGetId([
+            'numero' => '99', 'tipo' => 'Habitación', 'estado' => 'Disponible', 'plazas' => 4, 'matri' => 1, 'simple' => 0, 'venta' => true,
+        ]);
+        foreach (['2026-11-19', '2026-11-20'] as $fecha) {
+            DB::table('calendarios')->insert([
+                'habitacion_id' => $nueva, 'title' => 'Habitación', 'description' => '',
+                'start' => $fecha.' 00:00:00', 'end' => $fecha.' 23:59:59',
+                'estado' => 'Disponible', 'color' => '#0CB371',
+            ]);
+        }
+        $this->patch(route('reservas.cambiar-habitacion', $reserva->id), ['habitacion_id' => $nueva])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('reservas', ['id' => $reserva->id, 'habitacion_id' => $nueva]);
+        $this->assertDatabaseHas('comandas', ['id' => $id, 'habitacion' => '99', 'estado' => 'Abierta']);
+
+        $this->post(route('comandas.cerrar'), ['habitacion' => '99', 'efectivo' => '10'])
             ->assertRedirect(route('comandas.index'))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('comandas', ['id' => $id, 'estado' => 'Cerrada']);
         DB::table('comandas')->insert(array_merge($comanda, ['habitacion' => '20']));

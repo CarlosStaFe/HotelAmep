@@ -46,12 +46,13 @@
 
         {{-- Password field --}}
         <div class="input-group mb-3">
-            <input type="password" name="password" class="form-control @error('password') is-invalid @enderror"
+            <input type="password" name="password" id="password" class="form-control @error('password') is-invalid @enderror"
                 placeholder="{{ __('adminlte::adminlte.password') }}">
 
             <div class="input-group-append">
-                <div class="input-group-text">
-                    <span class="fas fa-lock {{ config('adminlte.classes_auth_icon', '') }}"></span>
+                <div class="input-group-text" id="togglePassword" role="button" tabindex="0"
+                    title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false" style="cursor: pointer;">
+                    <span class="fas fa-eye {{ config('adminlte.classes_auth_icon', '') }}"></span>
                 </div>
             </div>
 
@@ -90,6 +91,30 @@
         </div>
 
     </form>
+
+    <script>
+        (function () {
+            var boton = document.getElementById('togglePassword');
+            var campo = document.getElementById('password');
+            var alternar = function () {
+                var visible = campo.type === 'password';
+                campo.type = visible ? 'text' : 'password';
+                var texto = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+                boton.title = texto;
+                boton.setAttribute('aria-label', texto);
+                boton.setAttribute('aria-pressed', visible ? 'true' : 'false');
+                boton.querySelector('span').className = boton.querySelector('span').className
+                    .replace(visible ? 'fa-eye' : 'fa-eye-slash', visible ? 'fa-eye-slash' : 'fa-eye');
+            };
+            boton.addEventListener('click', alternar);
+            boton.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    alternar();
+                }
+            });
+        })();
+    </script>
 @stop
 
 @section('auth_footer')

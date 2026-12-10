@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('pasajeros', function (Blueprint $table) {
             $table->id();
             $table->string('tipoDocumento', 3);
-            $table->string('documento', 8);
+            $table->string('documento', 9);
             $table->string('apelyNombre', 100);
             $table->date('fechaNacimiento')->nullable();
             $table->string('telefono', 50);

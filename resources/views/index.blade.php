@@ -897,7 +897,7 @@
                             <p>Sarmiento 284 esq. Rivadavia</p>
                             <p>Capilla del Monte, Córdoba, Argentina</p>
                             <p class="mt-3"><strong>WhatsApp:</strong> <span>+54 9 342 598-3527</span></p>
-                            <p class="mt-3"><strong>WhatsApp:</strong> <span>+54 9 3448 61-8197</span></p>
+                            <p class="mt-3"><strong>WhatsApp:</strong> <span>+54 9 3548 61-8197</span></p>
                             <p class="mt-3"><strong>Teléfono:</strong> <span>+54 9 3548 489880</span></p>
                             <p class="mt-3"><strong>Email:</strong> <span>turismo@amep.org.ar</span></p>
                         </div>

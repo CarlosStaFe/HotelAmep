@@ -66,7 +66,9 @@
                                             <a href="{{ url('/admin/articulos/' . $articulo->id . '/edit') }}" title="Editar" class="btn btn-info"><i class="bi bi-pencil"></i></a>
                                             <a href="{{ route('articulos.mover', $articulo->id) }}" title="Mover" class="btn btn-success"><i class="bi bi-arrow-left-right"></i></a>
 {{--                                             <a href="{{ url('/admin/articulos/' . $articulo->id . '/delete') }}" title="Eliminar" class="btn btn-danger"><i class="bi bi-trash"></i></a> --}}
-                                            <a href="{{ url('/admin/articulos/' . $articulo->id . '/ajuste') }}" title="Ajuste" class="btn btn-warning"><i class="bi bi-wrench"></i></a>
+                                            @if (auth()->user()->hasAnyRole(['Administrador', 'Auditor', 'Gerente']))
+                                                <a href="{{ url('/admin/articulos/' . $articulo->id . '/ajuste') }}" title="Ajuste" class="btn btn-warning"><i class="bi bi-wrench"></i></a>
+                                            @endif
                                             <a href="{{ route('articulos.precio', $articulo->id) }}" title="Modificar precio" aria-label="Modificar precio" class="btn btn-primary"><i class="bi bi-currency-dollar"></i></a>
                                         </div>
                                     </td>
@@ -170,34 +172,8 @@
                 },
                 "responsive": true,
                 "lengthChange": true,
-                "autoWidth": false,
-                buttons: [{
-                        text: '<i class="fas fa-copy"></i> COPIAR',
-                        extend: 'copy',
-                        className: 'btn btn-default'
-                    },
-                    {
-                        text: '<i class="fas fa-file-pdf"></i> PDF',
-                        extend: 'pdf',
-                        className: 'btn btn-danger'
-                    },
-                    {
-                        text: '<i class="fas fa-file-csv"></i> CSV',
-                        extend: 'csv',
-                        className: 'btn btn-info'
-                    },
-                    {
-                        text: '<i class="fas fa-file-excel"></i> EXCEL',
-                        extend: 'excel',
-                        className: 'btn btn-success'
-                    },
-                    {
-                        text: '<i class="fas fa-print"></i> IMPRIMIR',
-                        extend: 'print',
-                        className: 'btn btn-warning'
-                    }
-                ]
-            }).buttons().container().appendTo('#example1_wrapper .row:eq(0)');
+                "autoWidth": false
+            });
         });
     </script>
 @stop

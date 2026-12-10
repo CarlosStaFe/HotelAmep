@@ -294,9 +294,8 @@
                 },
                 "responsive": true,
                 "lengthChange": true,
-                "autoWidth": false,
+                "autoWidth": false
             });
-            tablaArticulos.buttons().container().appendTo('#example1_wrapper .row:eq(0)');
             $('#example1 tbody').on('click', '.cargar-consumo', function() {
                 const fila = $(this).closest('tr');
                 const articulo = tablaArticulos.row(fila.hasClass('child') ? fila.prev() : fila).data();

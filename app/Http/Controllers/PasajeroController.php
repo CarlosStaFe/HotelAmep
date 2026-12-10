@@ -93,7 +93,7 @@ class PasajeroController extends Controller
     {
         $validated = $request->validate([
             'tipoDocumento' => 'required|in:DNI,CI,PAS,LE',
-            'documento' => 'required|string|max:8',
+            'documento' => 'required|string|max:9',
             'apelyNombre' => 'required|string|max:100',
             'fechaNacimiento' => 'nullable|date_format:Y-m-d',
             'telefono' => 'nullable|string|max:50',
@@ -151,7 +151,7 @@ class PasajeroController extends Controller
 
         $validated = $request->validate([
             'tipoDocumento' => 'required|in:DNI,CI,PAS,LE',
-            'documento' => 'required|string|max:8',
+            'documento' => 'required|string|max:9',
             'apelyNombre' => 'required|string|max:100',
             'fechaNacimiento' => 'nullable|date_format:Y-m-d',
             'telefono' => 'nullable|string|max:50',

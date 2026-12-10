@@ -185,6 +185,83 @@ class CalendarioReservaTest extends TestCase
         $this->assertDatabaseHas('asignadas', ['id' => $otraAsignada, 'estado' => 'Reservada']);
     }
 
+    public function test_cambia_la_reserva_a_otra_habitacion_disponible(): void
+    {
+        [$reserva, $eventos, $habitacion, $pasajero, $detalle] = $this->crearReservaConEventos();
+        DB::table('asignadas')->insert([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'reserva_id' => $reserva->id,
+            'estado' => 'Reservada', 'checkin' => '2026-11-10', 'checkout' => '2026-11-11',
+        ]);
+        $nueva = $this->habitacion(2);
+        $destino = [$this->evento($nueva, '2026-11-10'), $this->evento($nueva, '2026-11-11')];
+        $fuera = $this->evento($nueva, '2026-11-12');
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('calendarios.index'))->assertOk()
+            ->assertSee(route('reservas.cambiar-habitacion', $reserva), false)
+            ->assertSee('data-disponibles="['.$nueva.']"', false)
+            ->assertSee('Cambiar habitación');
+        $this->patch(route('reservas.cambiar-habitacion', $reserva), ['habitacion_id' => $nueva])
+            ->assertRedirect(route('calendarios.index'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('reservas', ['id' => $reserva->id, 'habitacion_id' => $nueva, 'estado' => 'Reservada']);
+        $this->assertDatabaseHas('asignadas', ['reserva_id' => $reserva->id, 'habitacion_id' => $nueva]);
+        foreach ($destino as $id) {
+            $this->assertDatabaseHas('calendarios', [
+                'id' => $id, 'estado' => 'Reservada', 'color' => '#D2E014',
+                'pasajero_id' => $pasajero, 'description' => $detalle,
+            ]);
+        }
+        foreach ($eventos as $id) {
+            $this->assertDatabaseHas('calendarios', [
+                'id' => $id, 'estado' => 'Disponible', 'color' => '#0CB371',
+                'pasajero_id' => null, 'description' => '',
+            ]);
+        }
+        $this->assertDatabaseHas('calendarios', ['id' => $fuera, 'estado' => 'Disponible', 'description' => 'Original']);
+    }
+
+    public function test_cambio_de_habitacion_rechaza_destinos_invalidos_sin_modificar_datos(): void
+    {
+        [$reserva, $eventos, $habitacion, $pasajero] = $this->crearReservaConEventos();
+        $url = route('reservas.cambiar-habitacion', $reserva);
+        $ocupada = $this->habitacion(2);
+        $this->evento($ocupada, '2026-11-10');
+        $this->evento($ocupada, '2026-11-11', 'Reservada');
+        $incompleta = $this->habitacion(3);
+        $this->evento($incompleta, '2026-11-10');
+        $chica = $this->habitacion(4, 1);
+        $this->evento($chica, '2026-11-10');
+        $this->evento($chica, '2026-11-11');
+        $otroPasajero = $this->pasajero('Luis Perez', '222', null);
+        foreach ([$pasajero, $otroPasajero] as $id) {
+            DB::table('asignadas')->insert([
+                'habitacion_id' => $habitacion, 'pasajero_id' => $id, 'reserva_id' => $reserva->id,
+                'estado' => 'Reservada', 'checkin' => '2026-11-10', 'checkout' => '2026-11-11',
+            ]);
+        }
+        $this->actingAs(User::factory()->create());
+
+        foreach ([$ocupada, $incompleta, $chica, $habitacion, 99999, null] as $destino) {
+            $this->patch($url, ['habitacion_id' => $destino])->assertSessionHasErrors('habitacion_id');
+        }
+        $libre = $this->habitacion(5);
+        foreach (['2026-11-10', '2026-11-11'] as $fecha) {
+            $this->evento($libre, $fecha);
+        }
+        $this->get(route('calendarios.index'))->assertOk()
+            ->assertSee('data-disponibles="['.$chica.','.$libre.']"', false);
+        DB::table('reservas')->where('id', $reserva->id)->update(['estado' => 'Liberada']);
+        $this->patch($url, ['habitacion_id' => $libre])->assertSessionHasErrors('habitacion_id');
+
+        $this->assertDatabaseHas('reservas', ['id' => $reserva->id, 'habitacion_id' => $habitacion]);
+        $this->assertDatabaseCount('asignadas', 2);
+        $this->assertDatabaseMissing('asignadas', ['habitacion_id' => $libre]);
+        foreach ($eventos as $id) {
+            $this->assertDatabaseHas('calendarios', ['id' => $id, 'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero]);
+        }
+    }
+
     public function test_fallo_al_actualizar_reserva_revierte_estado_de_asignadas_y_calendario(): void
     {
         [$reserva, $eventos, $habitacion, $pasajero] = $this->crearReservaConEventos();

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class CajaIndexTest extends TestCase
@@ -69,7 +70,7 @@ class CajaIndexTest extends TestCase
 
     public function test_control_se_puede_marcar_y_revertir_de_forma_persistente(): void
     {
-        $usuario = User::factory()->create();
+        $usuario = $this->usuarioConRol('Contador');
         $datos = [
             'checkin' => '2026-11-19', 'checkout' => '2026-11-24', 'habitacion' => '10',
             'efectivo' => 10, 'transferencia' => 0, 'tarjeta' => 0, 'total' => 10,
@@ -86,7 +87,9 @@ class CajaIndexTest extends TestCase
         $this->assertDatabaseHas('cajas', ['id' => $id, 'controlado' => true]);
         $this->assertDatabaseHas('cajas', ['id' => $otroId, 'controlado' => false]);
         $this->get(route('caja.index'))->assertOk()
-            ->assertSee('btn btn-success btn-sm')->assertSee('Controlado');
+            ->assertSee('btn btn-success btn-sm')->assertSee('Controlado')
+            ->assertSee('<tr class="caja-controlada">', false);
+        $this->assertSame(1, substr_count($this->get(route('caja.index'))->getContent(), 'class="caja-controlada"'));
         $this->patch(route('caja.control', $id), ['controlado' => '0'])
             ->assertRedirect(route('caja.index'))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('cajas', ['id' => $id, 'controlado' => false]);
@@ -95,7 +98,7 @@ class CajaIndexTest extends TestCase
 
     public function test_control_requiere_autenticacion_y_rechaza_valores_invalidos(): void
     {
-        $usuario = User::factory()->create();
+        $usuario = $this->usuarioConRol('Auditor');
         $id = DB::table('cajas')->insertGetId([
             'checkin' => '2026-11-19', 'checkout' => '2026-11-24', 'habitacion' => '10',
             'efectivo' => 10, 'transferencia' => 0, 'tarjeta' => 0, 'total' => 10,
@@ -107,5 +110,29 @@ class CajaIndexTest extends TestCase
             ->assertSessionHasErrors('controlado');
         $this->patch(route('caja.control', 999999), ['controlado' => '1'])->assertNotFound();
         $this->assertDatabaseHas('cajas', ['id' => $id, 'controlado' => false]);
+    }
+
+    public function test_control_solo_esta_disponible_para_administrador_auditor_y_contador(): void
+    {
+        $usuario = $this->usuarioConRol('Recepcionista');
+        $id = DB::table('cajas')->insertGetId([
+            'checkin' => '2026-11-19', 'checkout' => '2026-11-24', 'habitacion' => '10',
+            'efectivo' => 10, 'transferencia' => 0, 'tarjeta' => 0, 'total' => 10,
+            'user_id' => $usuario->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($usuario)->get(route('caja.index'))->assertOk()
+            ->assertDontSee('Sin Controlar')->assertDontSee('btn btn-danger btn-sm');
+        $this->patch(route('caja.control', $id), ['controlado' => '1'])->assertForbidden();
+        $this->assertDatabaseHas('cajas', ['id' => $id, 'controlado' => false]);
+    }
+
+    private function usuarioConRol(string $rol): User
+    {
+        Role::findOrCreate($rol, 'web');
+        $usuario = User::factory()->create();
+        $usuario->assignRole($rol);
+
+        return $usuario;
     }
 }
