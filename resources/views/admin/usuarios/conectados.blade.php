@@ -35,16 +35,25 @@
                 <table id="usuariosConectados" class="table table-sm table-bordered table-hover table-striped">
                     <thead>
                         <tr class="bg-primary text-center">
-                            <th style="width: 35%;">Usuario</th>
-                            <th style="width: 25%;">Dirección IP</th>
-                            <th style="width: 25%;">Última actividad</th>
-                            <th style="width: 15%;">Acciones</th>
+                            <th style="width: 20%;">Usuario</th>
+                            <th style="width: 14%;">Ingresos</th>
+                            <th style="width: 15%;">Última conexión</th>
+                            <th style="width: 12%;">Hora conexión</th>
+                            <th style="width: 15%;">Dirección IP</th>
+                            <th style="width: 14%;">Última actividad</th>
+                            <th style="width: 10%;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($sesiones as $sesion)
+                            @php
+                                $ultimaConexion = $sesion->usuario->last_login_at?->timezone(config('app.timezone'));
+                            @endphp
                             <tr>
                                 <td>{{ $sesion->usuario->name }}</td>
+                                <td class="text-right">{{ $sesion->usuario->login_count }}</td>
+                                <td data-order="{{ $ultimaConexion?->format('Y-m-d') ?? '' }}">{{ $ultimaConexion?->format('d/m/Y') ?? 'Nunca' }}</td>
+                                <td data-order="{{ $ultimaConexion?->format('H:i:s') ?? '' }}">{{ $ultimaConexion?->format('H:i:s') ?? 'Nunca' }}</td>
                                 <td>{{ $sesion->ip_address ?? 'No disponible' }}</td>
                                 <td data-order="{{ $sesion->last_activity }}">{{ \Carbon\Carbon::createFromTimestamp($sesion->last_activity, config('app.timezone'))->format('d/m/Y H:i:s') }}</td>
                                 <td class="text-center">
@@ -72,8 +81,8 @@
             $(function() {
                 $('#usuariosConectados').DataTable({
                     pageLength: 10,
-                    order: [[2, 'desc']],
-                    columnDefs: [{ targets: 3, orderable: false, searchable: false }],
+                    order: [[5, 'desc']],
+                    columnDefs: [{ targets: 6, orderable: false, searchable: false }],
                     responsive: true,
                     autoWidth: false,
                     language: {

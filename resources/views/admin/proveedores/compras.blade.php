@@ -11,16 +11,24 @@
 @stop
 
 @section('content')
+    @php
+        $estadoFormulario = old('estado', $compra->estado ?? 'Pendiente');
+        $compraPagada = $compra && $compra->estado === 'Pagada';
+    @endphp
     <div class="row">
         <div class="col-md-12">
             <div class="card card-primary">
                 <div class="card-header">
-                    <h2 class="card-title"><b>Completar el formulario</b></h2>
+                    <h2 class="card-title"><b>{{ $compra ? 'Editar compra Nro. '.$compra->id : 'Completar el formulario' }}</b></h2>
                 </div>
                 <div class="card-body" style="box-sizing: border-box; display: block;">
-                    <form id="formCompra" action="{{ route('compras.store') }}" method="POST">
+                    <form id="formCompra" action="{{ $compra ? route('compras.update', $compra->id) : route('compras.store') }}" method="POST">
                         @csrf
-                        <input type="hidden" id="detalles_json" name="detalles_json" value="{{ old('detalles_json', '[]') }}">
+                        @if ($compra)
+                            @method('PUT')
+                        @endif
+                        <input type="hidden" id="detalles_json" name="detalles_json"
+                            value="{{ old('detalles_json', json_encode($detallesIniciales, JSON_THROW_ON_ERROR)) }}">
                         @if ($errors->any())
                             <div class="alert alert-danger" role="alert">
                                 <ul class="mb-0">
@@ -36,7 +44,7 @@
                                 <select class="form-control" id="proveedor_id" name="proveedor_id" required>
                                     <option value="">Seleccione proveedor</option>
                                     @foreach ($proveedores as $proveedor)
-                                        <option value="{{ $proveedor->id }}" {{ old('proveedor_id') == $proveedor->id ? 'selected' : '' }}>
+                                        <option value="{{ $proveedor->id }}" data-dias="{{ $proveedor->dias }}" {{ old('proveedor_id', $compra->proveedor_id ?? '') == $proveedor->id ? 'selected' : '' }}>
                                             {{ $proveedor->nombre }} - {{ $proveedor->cuit }}
                                         </option>
                                     @endforeach
@@ -50,7 +58,7 @@
                             <div class="col-md-2 mb-3">
                                 <label for="fechaCompra" class="form-label">Fecha <b style="color: red;">(*)</b></label>
                                 <input type="date" class="form-control" id="fechaCompra" name="fechaCompra"
-                                    placeholder="Ingrese fecha de la compra" value="{{ old('fechaCompra') }}" required>
+                                    placeholder="Ingrese fecha de la compra" value="{{ old('fechaCompra', $compra->fechaCpra ?? '') }}" required>
                                 @error('fechaCompra')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
@@ -58,13 +66,14 @@
                             <div class="col-md-2 mb-3">
                                 <label for="tipoCpbte">Comprobante <b style="color: red;">(*)</b></label>
                                 <select class="form-control" id="tipoCpbte" name="tipoCpbte" required>
-                                    <option value="" {{ old('tipoCpbte') ? '' : 'selected' }} disabled>Elige un tipo de comprobante...</option>
-                                    <option value="Factura B" {{ old('tipoCpbte') == 'Factura B' ? 'selected' : '' }}>Factura B</option>
-                                    <option value="Factura C" {{ old('tipoCpbte') == 'Factura C' ? 'selected' : '' }}>Factura C</option>
-                                    <option value="Nota Credito B" {{ old('tipoCpbte') == 'Nota Credito B' ? 'selected' : '' }}>Nota Credito B</option>
-                                    <option value="Nota Credito C" {{ old('tipoCpbte') == 'Nota Credito C' ? 'selected' : '' }}>Nota Credito C</option>
-                                    <option value="Factura A" {{ old('tipoCpbte') == 'Factura A' ? 'selected' : '' }}>Factura A</option>
-                                    <option value="Comprobante X" {{ old('tipoCpbte') == 'Comprobante X' ? 'selected' : '' }}>Comprobante X</option>
+                                    <option value="" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') ? '' : 'selected' }} disabled>Elige un tipo de comprobante...</option>
+                                    <option value="Factura B" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Factura B' ? 'selected' : '' }}>Factura B</option>
+                                    <option value="Factura C" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Factura C' ? 'selected' : '' }}>Factura C</option>
+                                    <option value="Nota Credito B" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Nota Credito B' ? 'selected' : '' }}>Nota Credito B</option>
+                                    <option value="Nota Credito C" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Nota Credito C' ? 'selected' : '' }}>Nota Credito C</option>
+                                    <option value="Factura A" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Factura A' ? 'selected' : '' }}>Factura A</option>
+                                    <option value="Comprobante X" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Comprobante X' ? 'selected' : '' }}>Comprobante X</option>
+                                    <option value="Recibo" {{ old('tipoCpbte', $compra->tipoCpbte ?? '') == 'Recibo' ? 'selected' : '' }}>Recibo</option>
                                 </select>
                                 @error('tipoCpbte')
                                     <small style="color: red">{{ $message }}</small>
@@ -73,7 +82,7 @@
                             <div class="col-md-1 mb-3">
                                 <label for="prefijo" class="form-label">Prefijo<b style="color: red;">(*)</b></label>
                                 <input type="text" class="form-control" id="prefijo" name="prefijo"
-                                    placeholder="Ingrese prefijo factura" value="{{ old('prefijo') }}" required>
+                                    placeholder="Ingrese prefijo factura" value="{{ old('prefijo', $compra->prefijo ?? '') }}" required>
                                 @error('prefijo')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
@@ -81,23 +90,30 @@
                             <div class="col-md-1 mb-3">
                                 <label for="subfijo" class="form-label">Subfijo<b style="color: red;">(*)</b></label>
                                 <input type="text" class="form-control" id="subfijo" name="subfijo"
-                                    placeholder="Ingrese subfijo factura" value="{{ old('subfijo') }}" required>
+                                    placeholder="Ingrese subfijo factura" value="{{ old('subfijo', $compra->subfijo ?? '') }}" required>
                                 @error('subfijo')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
+                                <small id="compraDuplicada" class="form-text" aria-live="polite"></small>
                             </div>
                             <div class="col-md-1 mb-3">
                                 <label for="estado" class="form-label">Estado <b style="color: red;">(*)</b></label>
-                                <select class="form-control" id="estado" name="estado" required>
-                                    <option value="Pendiente" {{ old('estado', 'Pendiente') == 'Pendiente' ? 'selected' : '' }}>Pendiente</option>
-                                    <option value="Contado" {{ old('estado') === 'Contado' ? 'selected' : '' }}>Contado</option>
+                                <select class="form-control" id="estado" name="{{ $compraPagada ? '' : 'estado' }}" required @if($compraPagada) disabled @endif>
+                                    <option value="Pendiente" {{ $estadoFormulario === 'Pendiente' ? 'selected' : '' }}>Pendiente</option>
+                                    <option value="Contado" {{ $estadoFormulario === 'Contado' ? 'selected' : '' }}>Contado</option>
+                                    @if ($compraPagada)
+                                        <option value="Pagada" selected>Pagada</option>
+                                    @endif
                                 </select>
+                                @if ($compraPagada)
+                                    <input type="hidden" name="estado" value="Pagada">
+                                @endif
                             </div>
                             <div class="col-md-1 mb-3">
-                                <label for="dias" class="form-label">Días <b id="diasRequerido" style="color: red;" @if(old('estado') === 'Contado') hidden @endif>(*)</b></label>
+                                <label for="dias" class="form-label">Días <b id="diasRequerido" style="color: red;" @if($estadoFormulario === 'Contado') hidden @endif>(*)</b></label>
                                 <input type="number" class="form-control" id="dias" name="dias" min="0" step="1"
-                                    @if(old('estado') === 'Contado') disabled @else required @endif
-                                    placeholder="Ingrese días del proveedor" value="{{ old('estado') === 'Contado' ? '0' : old('dias') }}">
+                                    @if($estadoFormulario === 'Contado') disabled @else required @endif
+                                    placeholder="Ingrese días del proveedor" value="{{ $estadoFormulario === 'Contado' ? '0' : old('dias', $compra->dias ?? '') }}">
                                 @error('dias')
                                     <small class="text-danger">{{ $message }}</small>
                                 @enderror
@@ -105,7 +121,8 @@
                             <div class="col-md-4 mb-3">
                                 <label for="observacion" class="form-label">Observación</label>
                                 <textarea class="form-control" id="observacion" name="observacion" rows="2"
-                                    placeholder="Ingrese observación del artículo">{{ old('observacion') }}</textarea>
+                                    maxlength="{{ $compra ? 1024 : 255 }}"
+                                    placeholder="Ingrese observación del artículo">{{ old('observacion', $compra->observacion ?? '') }}</textarea>
                             </div>
                         </div>
                         @php
@@ -191,9 +208,9 @@
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <a href="{{ url('/admin/proveedores/index') }}"
+                                    <a href="{{ $compra ? route('compras.index') : url('/admin/proveedores/index') }}"
                                         class="btn btn-secondary">Cancelar</a>
-                                    <button type="submit" id="guardarCompra" class="btn btn-primary">Guardar</button>
+                                    <button type="submit" id="guardarCompra" class="btn btn-primary">{{ $compra ? 'Actualizar compra' : 'Guardar' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -327,9 +344,82 @@
             const detallesInput = document.getElementById('detalles_json');
             const cargar = document.getElementById('cargarArticulo');
             const guardar = document.getElementById('guardarCompra');
+            const proveedor = document.getElementById('proveedor_id');
+            const fechaCompra = document.getElementById('fechaCompra');
+            const prefijo = document.getElementById('prefijo');
+            const subfijo = document.getElementById('subfijo');
+            const compraDuplicada = document.getElementById('compraDuplicada');
+            const verificarCompraUrl = @json(route('compras.verificar-duplicado'));
+            const compraId = @json($compra->id ?? null);
             const articulos = @json($articulos);
             const nombres = new Map(articulos.map(item => [String(item.id), item.nombre]));
             const maximo = 999999999999999n;
+            let estadoVerificacion = 'sin-verificar';
+            let secuenciaVerificacion = 0;
+
+            function invalidarVerificacion() {
+                secuenciaVerificacion++;
+                estadoVerificacion = 'sin-verificar';
+                compraDuplicada.textContent = '';
+                compraDuplicada.className = 'form-text';
+                subfijo.removeAttribute('aria-invalid');
+            }
+
+            async function verificarCompra() {
+                if (!proveedor.value || !fechaCompra.value || !prefijo.value || !subfijo.value
+                    || !/^\d{1,10}$/.test(prefijo.value) || !/^\d{1,10}$/.test(subfijo.value)) {
+                    return;
+                }
+
+                const secuencia = ++secuenciaVerificacion;
+                estadoVerificacion = 'verificando';
+                compraDuplicada.textContent = 'Verificando comprobante...';
+                compraDuplicada.className = 'form-text text-muted';
+
+                const parametros = new URLSearchParams({
+                    proveedor_id: proveedor.value,
+                    fechaCompra: fechaCompra.value,
+                    prefijo: prefijo.value,
+                    subfijo: subfijo.value,
+                });
+                if (compraId) parametros.set('compra_id', String(compraId));
+
+                try {
+                    const respuesta = await fetch(`${verificarCompraUrl}?${parametros}`, {
+                        headers: { Accept: 'application/json' },
+                    });
+                    if (!respuesta.ok) {
+                        throw new Error(`La verificación respondió ${respuesta.status}.`);
+                    }
+                    const resultado = await respuesta.json();
+                    if (secuencia !== secuenciaVerificacion) return;
+
+                    estadoVerificacion = resultado.existe ? 'duplicada' : 'disponible';
+                    compraDuplicada.textContent = resultado.existe
+                        ? 'Ya existe una compra con este proveedor, fecha, prefijo y subfijo.'
+                        : 'Comprobante disponible.';
+                    compraDuplicada.className = resultado.existe
+                        ? 'form-text text-danger'
+                        : 'form-text text-success';
+                    if (resultado.existe) subfijo.setAttribute('aria-invalid', 'true');
+                } catch (error) {
+                    if (secuencia !== secuenciaVerificacion) return;
+                    estadoVerificacion = 'error';
+                    compraDuplicada.textContent = 'No se pudo verificar el comprobante. Se volverá a controlar al guardar.';
+                    compraDuplicada.className = 'form-text text-warning';
+                    console.error(error);
+                }
+            }
+
+            for (const campo of [proveedor, fechaCompra, prefijo, subfijo]) {
+                campo.addEventListener('input', invalidarVerificacion);
+            }
+            subfijo.addEventListener('blur', verificarCompra);
+            for (const campo of [proveedor, fechaCompra, prefijo]) {
+                campo.addEventListener('change', function() {
+                    if (subfijo.value) verificarCompra();
+                });
+            }
 
             function milesimas(valor) {
                 const [entero, decimal = ''] = String(valor).split('.');
@@ -479,6 +569,16 @@
             });
 
             form.addEventListener('submit', function(evento) {
+                if (estadoVerificacion === 'duplicada') {
+                    evento.preventDefault();
+                    subfijo.focus();
+                    return;
+                }
+                if (estadoVerificacion === 'verificando') {
+                    evento.preventDefault();
+                    compraDuplicada.textContent = 'Espere a que termine la verificación del comprobante.';
+                    return;
+                }
                 if (detalles.length === 0 || total() > maximo) {
                     evento.preventDefault();
                     mensaje.textContent = detalles.length === 0
@@ -495,9 +595,24 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const estado = document.getElementById('estado');
+            const proveedor = document.getElementById('proveedor_id');
             const dias = document.getElementById('dias');
             const requerido = document.getElementById('diasRequerido');
-            let diasPendientes = estado.value === 'Pendiente' ? dias.value : '';
+
+            function diasDelProveedor() {
+                const opcion = proveedor.options[proveedor.selectedIndex];
+                return opcion && opcion.value ? opcion.dataset.dias || '' : '';
+            }
+
+            let diasPendientes = estado.value === 'Contado'
+                ? diasDelProveedor()
+                : dias.value || diasDelProveedor();
+            if (estado.value !== 'Contado' && !dias.value) dias.value = diasPendientes;
+
+            proveedor.addEventListener('change', function() {
+                diasPendientes = diasDelProveedor();
+                if (estado.value !== 'Contado') dias.value = diasPendientes;
+            });
 
             function actualizarDias() {
                 const contado = estado.value === 'Contado';

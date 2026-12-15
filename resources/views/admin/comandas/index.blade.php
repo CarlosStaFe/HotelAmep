@@ -46,7 +46,7 @@
                             @foreach ($comandas as $comanda)
                                 <tr data-pasajero-id="{{ $comanda->pasajero_id }}">
                                     <td class="text-right">{{ $comanda->id }}</td>
-                                    <td>{{ $comanda->fecha }}</td>
+                                    <td>{{ \Carbon\Carbon::parse($comanda->fecha)->format('d/m/Y H:i') }}</td>
                                     <td>{{ $comanda->habitacion }}</td>
                                     <td>{{ $comanda->puntoVenta }}</td>
                                     <td>{{ $comanda->pasajero }}</td>

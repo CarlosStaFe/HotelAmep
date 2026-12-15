@@ -158,6 +158,7 @@ class ComandaGuardarTest extends TestCase
             ->assertOk()->assertViewIs('admin.comandas.index')
             ->assertViewHas('comandas', fn ($comandas) => $comandas->count() === 2)
             ->assertSee('tablaComandas')
+            ->assertSee('19/11/2026 17:10')
             ->assertSee('Agua &lt;fría&gt;', false)->assertSee('Café')
             ->assertSee('Ana')->assertSee('Luis')->assertSee('Comedor')
             ->assertSee('Devolucion')->assertSee('-1')->assertSee('Operador')

@@ -40,8 +40,13 @@ class UsuariosConectadosTest extends TestCase
         $this->actingAs($usuario)->get(route('usuarios.conectados'))
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertViewHas('sesiones', fn ($sesiones) => $sesiones->count() === 2)
+            ->assertViewHas('sesiones', fn ($sesiones) => $sesiones->count() === 2
+                && $sesiones->first()->usuario->login_count === 0)
             ->assertSee('Operador conectado')
+            ->assertSee('Ingresos al sistema')
+            ->assertSee('Fecha última conexión')
+            ->assertSee('Hora última conexión')
+            ->assertSee('Nunca')
             ->assertSee('192.0.2.1')
             ->assertSee('2001:db8::1')
             ->assertSee('24/11/2026 19:59:00')
@@ -68,11 +73,22 @@ class UsuariosConectadosTest extends TestCase
         $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
 
         $this->assertDatabaseHas('sessions', ['user_id' => $usuario->id, 'ip_address' => '127.0.0.1']);
+        $ultimoIngreso = $usuario->fresh()->last_login_at;
+        $this->assertNotNull($ultimoIngreso);
+        $ultimoIngreso = $ultimoIngreso->timezone(config('app.timezone'));
         $this->get(route('usuarios.conectados'))->assertOk()
-            ->assertSee('Usuario de prueba')->assertSee('127.0.0.1');
+            ->assertSee('Usuario de prueba')->assertSee('Ingresos al sistema')->assertSee('127.0.0.1')
+            ->assertSee('<td class="text-right">1</td>', false)
+            ->assertSee('<td data-order="'.$ultimoIngreso->format('Y-m-d').'">'.$ultimoIngreso->format('d/m/Y').'</td>', false)
+            ->assertSee('<td data-order="'.$ultimoIngreso->format('H:i:s').'">'.$ultimoIngreso->format('H:i:s').'</td>', false);
+        $this->assertDatabaseHas('users', ['id' => $usuario->id, 'login_count' => 1]);
 
         $this->post(route('logout'))->assertRedirect('/');
         $this->assertDatabaseMissing('sessions', ['user_id' => $usuario->id]);
+        $this->post(route('login'), ['email' => $usuario->email, 'password' => 'password'])
+            ->assertRedirect('/home');
+        $this->assertDatabaseHas('users', ['id' => $usuario->id, 'login_count' => 2]);
+        $this->assertNotNull($usuario->fresh()->last_login_at);
     }
 
     public function test_informa_cuando_el_driver_no_es_de_base_de_datos(): void

@@ -58,7 +58,7 @@
                                 <th style="width: 30px;">Días</th>
                                 <th style="width: 30px;">Atraso</th>
                                 <th style="width: 100px;">Modificado</th>
-                                <th style="width: 100px;">Acciones</th>
+                                <th style="width: 150px;">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -87,6 +87,12 @@
                                     <td class="text-right">{{ $atraso }}</td>
                                     <td class="text-right" data-order="{{ $compra->updated_at }}">{{ $compra->updated_at ? \Carbon\Carbon::parse($compra->updated_at)->format('d/m/Y H:i:s') : '-' }}</td>
                                     <td style="text-align: center;">
+                                        @if ($compra->estado === 'Pendiente')
+                                            <a href="{{ route('compras.edit', $compra->id) }}" class="btn btn-warning"
+                                                aria-label="Editar compra {{ $compra->id }}" title="Editar compra">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                        @endif
                                         <a href="{{ route('compras.show', $compra->id) }}" class="btn btn-info"
                                             aria-label="Ver detalle de la compra {{ $compra->id }}" title="Ver detalle">
                                             <i class="bi bi-eye"></i>
@@ -103,7 +109,6 @@
                             @endforeach
                         </tbody>
                     </table>
-
                 </div>
             </div>
         </div>

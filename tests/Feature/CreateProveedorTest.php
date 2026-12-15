@@ -46,7 +46,7 @@ class CreateProveedorTest extends TestCase
             ->assertDontSee('Proveedor oculto')
             ->assertSeeInOrder(['Alfa &lt;Uno&gt; - 00123456789', 'Zeta - 20999999999'], false);
 
-        $this->assertMatchesRegularExpression('~<option value="'.$zeta.'"\\s+selected>\\s*Zeta - 20999999999\\s*</option>~', $respuesta->getContent());
+        $this->assertMatchesRegularExpression('~<option value="'.$zeta.'"[^>]*selected>\\s*Zeta - 20999999999\\s*</option>~', $respuesta->getContent());
         $this->assertMatchesRegularExpression('~<option value="'.$alfa.'"[^>]*>\\s*Alfa &lt;Uno&gt; - 00123456789\\s*</option>~', $respuesta->getContent());
     }
 

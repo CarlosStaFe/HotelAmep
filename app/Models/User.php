@@ -69,6 +69,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'login_count' => 'integer',
+            'last_login_at' => 'datetime',
         ];
     }
 }

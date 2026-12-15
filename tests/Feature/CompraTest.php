@@ -62,6 +62,17 @@ class CompraTest extends TestCase
             'created_at' => now(),
             'updated_at' => '2026-11-24 18:20:30',
         ]);
+        $compraNoPendiente = DB::table('compras')->insertGetId([
+            'proveedor_id' => $proveedor,
+            'fechaCpra' => '2026-11-18',
+            'tipoCpbte' => 'Factura A',
+            'prefijo' => 1,
+            'subfijo' => 24,
+            'dias' => 0,
+            'total' => 100,
+            'estado' => 'Contado',
+            'usuario_id' => 1,
+        ]);
 
         $this->actingAs(User::factory()->create())
             ->get(route('compras.index'))
@@ -81,6 +92,9 @@ class CompraTest extends TestCase
             ->assertSee('<td style="text-align: right;">23</td>', false)
             ->assertSeeText('Pendiente')
             ->assertSeeText('Proveedor SA')
+            ->assertSee('href="'.route('compras.edit', $compra).'"', false)
+            ->assertSee('aria-label="Editar compra '.$compra.'"', false)
+            ->assertDontSee('href="'.route('compras.edit', $compraNoPendiente).'"', false)
             ->assertSee('href="'.route('compras.show', $compra).'"', false)
             ->assertSee('aria-label="Ver detalle de la compra '.$compra.'"', false);
     }
@@ -452,6 +466,253 @@ class CompraTest extends TestCase
         }
     }
 
+    public function test_edita_compra_y_ajusta_sus_detalles_stock_y_movimientos(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $usuario = User::factory()->create();
+        $compra = DB::table('compras')->insertGetId([
+            'proveedor_id' => $proveedor,
+            'fechaCpra' => '2026-11-19',
+            'tipoCpbte' => 'Factura A',
+            'prefijo' => 1,
+            'subfijo' => 23,
+            'dias' => 30,
+            'total' => 15,
+            'estado' => 'Pendiente',
+            'usuario_id' => $usuario->id,
+            'observacion' => 'Original',
+        ]);
+        DB::table('detallecpras')->insert([
+            [
+                'compra_id' => $compra, 'articulo_id' => $articulos[0], 'cantidad' => 2,
+                'precio' => 1.50, 'subtotal' => 3, 'vence' => '2027-01-01', 'punto' => 'Deposito',
+            ],
+            [
+                'compra_id' => $compra, 'articulo_id' => $articulos[1], 'cantidad' => 3,
+                'precio' => 4, 'subtotal' => 12, 'vence' => '2027-02-01', 'punto' => 'Deposito',
+            ],
+        ]);
+        DB::table('stocks')->insert([
+            [
+                'articulo_id' => $articulos[0], 'punto' => 'Deposito',
+                'cantidad' => 8, 'precioCto' => 1.50, 'precioVta' => 10,
+            ],
+            [
+                'articulo_id' => $articulos[1], 'punto' => 'Deposito',
+                'cantidad' => 5, 'precioCto' => 4, 'precioVta' => 12,
+            ],
+        ]);
+        $nuevoDetalle = [[
+            'articulo_id' => $articulos[0], 'precio' => '3.00', 'cantidad' => '4',
+            'subtotal' => '12.00', 'vence' => '2027-03-01',
+        ]];
+        $datos = array_merge($this->encabezado($proveedor, $nuevoDetalle), [
+            'tipoCpbte' => 'Factura B',
+            'dias' => '45',
+            'observacion' => 'Actualizada',
+        ]);
+
+        $this->actingAs($usuario)
+            ->get(route('compras.edit', $compra))
+            ->assertOk()
+            ->assertViewHas('detallesIniciales', fn ($detalles) => count($detalles) === 2
+                && $detalles[0]['articulo_id'] === (string) $articulos[0]
+                && (float) $detalles[0]['cantidad'] === 2.0)
+            ->assertSee('name="detalles_json"', false)
+            ->assertSee('Actualizar compra');
+
+        $this->put(route('compras.update', $compra), $datos)
+            ->assertRedirect(route('compras.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('compras', [
+            'id' => $compra, 'fechaCpra' => '2026-11-19', 'tipoCpbte' => 'Factura B',
+            'dias' => 45, 'total' => 12, 'observacion' => 'Actualizada',
+        ]);
+        $this->assertSame(1, DB::table('detallecpras')->where('compra_id', $compra)->count());
+        $this->assertDatabaseHas('detallecpras', [
+            'compra_id' => $compra, 'articulo_id' => $articulos[0],
+            'cantidad' => 4, 'precio' => 3, 'subtotal' => 12,
+        ]);
+        $this->assertDatabaseHas('stocks', [
+            'articulo_id' => $articulos[0], 'cantidad' => 10, 'precioCto' => 3,
+        ]);
+        $this->assertDatabaseHas('stocks', [
+            'articulo_id' => $articulos[1], 'cantidad' => 2, 'precioCto' => 4,
+        ]);
+        $this->assertDatabaseHas('movimientos', [
+            'articulo_id' => $articulos[0], 'user_id' => $usuario->id,
+            'tipo' => 'Compra', 'cantidad' => 2, 'precio' => 3,
+            'observacion' => 'Ajuste por edicion de compra #'.$compra,
+        ]);
+        $this->assertDatabaseHas('movimientos', [
+            'articulo_id' => $articulos[1], 'user_id' => $usuario->id,
+            'tipo' => 'Compra', 'cantidad' => -3, 'precio' => 4,
+            'observacion' => 'Ajuste por edicion de compra #'.$compra,
+        ]);
+    }
+
+    public function test_edicion_rechaza_un_numero_de_comprobante_que_ya_usa_otra_compra(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $usuario = User::factory()->create();
+        $base = [
+            'proveedor_id' => $proveedor,
+            'fechaCpra' => '2026-11-19',
+            'tipoCpbte' => 'Factura A',
+            'prefijo' => 1,
+            'dias' => 30,
+            'total' => 0,
+            'estado' => 'Pendiente',
+            'usuario_id' => $usuario->id,
+        ];
+        $compra = DB::table('compras')->insertGetId($base + ['subfijo' => 23]);
+        DB::table('compras')->insert($base + ['subfijo' => 24]);
+        $datos = $this->encabezado($proveedor, [[
+            'articulo_id' => $articulos[0], 'precio' => '1.00', 'cantidad' => 1,
+        ]]);
+        $datos['subfijo'] = '24';
+
+        $this->actingAs($usuario)
+            ->put(route('compras.update', $compra), $datos)
+            ->assertSessionHasErrors('subfijo');
+
+        $this->assertDatabaseHas('compras', ['id' => $compra, 'subfijo' => 23]);
+        $this->assertSame(0, DB::table('stocks')->count());
+    }
+
+    public function test_edita_compra_pagada_conservando_una_observacion_extensa(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $usuario = User::factory()->create();
+        $observacion = str_repeat('á', 255)."\nPago: ".str_repeat('b', 255);
+        $compra = DB::table('compras')->insertGetId([
+            'proveedor_id' => $proveedor,
+            'fechaCpra' => '2026-11-19',
+            'tipoCpbte' => 'Factura A',
+            'prefijo' => 1,
+            'subfijo' => 23,
+            'dias' => 30,
+            'total' => 5,
+            'estado' => 'Pagada',
+            'usuario_id' => $usuario->id,
+            'observacion' => $observacion,
+        ]);
+        DB::table('detallecpras')->insert([
+            'compra_id' => $compra,
+            'articulo_id' => $articulos[0],
+            'cantidad' => 1,
+            'precio' => 5,
+            'subtotal' => 5,
+            'vence' => '2027-01-01',
+            'punto' => 'Deposito',
+        ]);
+        DB::table('stocks')->insert([
+            'articulo_id' => $articulos[0], 'punto' => 'Deposito',
+            'cantidad' => 1, 'precioCto' => 5, 'precioVta' => 10,
+        ]);
+        $datos = $this->encabezado($proveedor, [[
+            'articulo_id' => $articulos[0], 'precio' => '5.00', 'cantidad' => 1,
+        ]]);
+        $datos['estado'] = 'Pagada';
+        $datos['observacion'] = $observacion;
+
+        $this->actingAs($usuario)
+            ->put(route('compras.update', $compra), $datos)
+            ->assertRedirect(route('compras.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('compras', ['id' => $compra, 'estado' => 'Pagada', 'observacion' => $observacion]);
+    }
+
+    public function test_verifica_comprobante_duplicado_por_proveedor_fecha_prefijo_y_subfijo(): void
+    {
+        [$proveedor] = $this->datos();
+        [$otroProveedor] = $this->datos();
+        $compraId = DB::table('compras')->insertGetId([
+            'proveedor_id' => $proveedor,
+            'fechaCpra' => '2026-11-19',
+            'tipoCpbte' => 'Factura A',
+            'prefijo' => 1,
+            'subfijo' => 23,
+            'dias' => 0,
+            'total' => 0,
+            'estado' => 'Contado',
+            'usuario_id' => 1,
+        ]);
+        $this->actingAs(User::factory()->create());
+
+        $base = [
+            'proveedor_id' => $proveedor,
+            'fechaCompra' => '2026-11-19',
+            'prefijo' => 1,
+            'subfijo' => 23,
+        ];
+        $this->getJson(route('compras.verificar-duplicado', $base))
+            ->assertOk()
+            ->assertJsonPath('existe', true);
+        $this->getJson(route('compras.verificar-duplicado', array_merge($base, ['compra_id' => $compraId])))
+            ->assertOk()
+            ->assertJsonPath('existe', false);
+
+        foreach ([
+            ['proveedor_id' => $otroProveedor],
+            ['fechaCompra' => '2026-11-20'],
+            ['prefijo' => 2],
+            ['subfijo' => 24],
+        ] as $cambio) {
+            $this->getJson(route('compras.verificar-duplicado', array_merge($base, $cambio)))
+                ->assertOk()
+                ->assertJsonPath('existe', false);
+        }
+    }
+
+    public function test_formulario_de_compra_carga_los_dias_configurados_del_proveedor(): void
+    {
+        [$proveedor] = $this->datos();
+        DB::table('proveedores')->where('id', $proveedor)->update(['dias' => '30']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('compras.create'))
+            ->assertOk()
+            ->assertSee('value="'.$proveedor.'" data-dias="30"', false);
+    }
+
+    public function test_rechaza_compra_duplicada_sin_modificar_stock_ni_guardar_detalles(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        DB::table('compras')->insert([
+            'proveedor_id' => $proveedor,
+            'fechaCpra' => '2026-11-19',
+            'tipoCpbte' => 'Factura A',
+            'prefijo' => 1,
+            'subfijo' => 23,
+            'dias' => 0,
+            'total' => 0,
+            'estado' => 'Contado',
+            'usuario_id' => 1,
+        ]);
+        DB::table('stocks')->insert([
+            'articulo_id' => $articulos[0],
+            'punto' => 'Deposito',
+            'cantidad' => 5,
+            'precioCto' => 1,
+            'precioVta' => 20,
+        ]);
+        $detalles = [['articulo_id' => $articulos[0], 'precio' => '2.50', 'cantidad' => 2, 'vence' => null]];
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('compras.store'), $this->encabezado($proveedor, $detalles))
+            ->assertSessionHasErrors([
+                'subfijo' => 'Ya existe una compra con este proveedor, fecha, prefijo y subfijo.',
+            ]);
+
+        $this->assertSame(1, DB::table('compras')->count());
+        $this->assertSame(0, DB::table('detallecpras')->count());
+        $this->assertSame(0, DB::table('movimientos')->count());
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[0], 'cantidad' => 5]);
+    }
+
     public function test_rechaza_datos_invalidos_sin_guardar_ni_modificar_stock(): void
     {
         [$proveedor, $articulos] = $this->datos();
@@ -646,6 +907,7 @@ class CompraTest extends TestCase
         $this->assertDatabaseHas('compras', ['proveedor_id' => $proveedor, 'estado' => 'Contado', 'dias' => 0]);
 
         $datos['dias'] = '30';
+        $datos['subfijo'] = '0000024';
         $this->post(route('compras.store'), $datos)
             ->assertRedirect(route('compras.create'))->assertSessionHasNoErrors();
         $this->assertSame(2, DB::table('compras')->where('estado', 'Contado')->where('dias', 0)->count());

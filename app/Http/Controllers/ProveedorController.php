@@ -35,12 +35,15 @@ class ProveedorController extends Controller
         $proveedores = Proveedor::where('activo', true)
             ->orderBy('nombre')
             ->orderBy('id')
-            ->get(['id', 'nombre', 'cuit']);
+            ->get(['id', 'nombre', 'cuit', 'dias']);
         $rubros = Rubro::orderBy('nombre')->orderBy('id')->get(['id', 'nombre']);
         $subrubros = Subrubro::orderBy('nombre')->orderBy('id')->get(['id', 'rubro_id', 'nombre']);
         $articulos = Articulo::orderBy('nombre')->orderBy('id')->get(['id', 'subrubro_id', 'nombre']);
 
-        return view('admin.proveedores.compras', compact('proveedores', 'rubros', 'subrubros', 'articulos'));
+        return view('admin.proveedores.compras', compact('proveedores', 'rubros', 'subrubros', 'articulos') + [
+            'compra' => null,
+            'detallesIniciales' => [],
+        ]);
     }
 
     /**

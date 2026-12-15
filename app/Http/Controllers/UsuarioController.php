@@ -43,7 +43,7 @@ class UsuarioController extends Controller
             ->orderByDesc('last_activity')
             ->get(['id', 'user_id', 'ip_address', 'last_activity']);
         $usuarios = User::whereIn('id', $sesiones->pluck('user_id')->unique())
-            ->get(['id', 'name'])->keyBy('id');
+            ->get(['id', 'name', 'login_count', 'last_login_at'])->keyBy('id');
         $sesiones = $sesiones->filter(fn ($sesion) => $usuarios->has($sesion->user_id))
             ->map(function ($sesion) use ($usuarios) {
                 $sesion->usuario = $usuarios->get($sesion->user_id);

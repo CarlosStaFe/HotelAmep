@@ -192,6 +192,17 @@ Route::delete('/admin/proveedores/{id}', [App\Http\Controllers\ProveedorControll
 Route::get('/admin/compras/create', [App\Http\Controllers\ProveedorController::class, 'compras'])
 ->name('compras.create')
 ->middleware('auth');
+Route::get('/admin/compras/verificar-duplicado', [App\Http\Controllers\CompraController::class, 'verificarDuplicado'])
+->name('compras.verificar-duplicado')
+->middleware('auth');
+Route::get('/admin/compras/{id}/edit', [App\Http\Controllers\CompraController::class, 'edit'])
+->whereNumber('id')
+->name('compras.edit')
+->middleware('auth');
+Route::put('/admin/compras/{id}', [App\Http\Controllers\CompraController::class, 'update'])
+->whereNumber('id')
+->name('compras.update')
+->middleware('auth');
 Route::get('/admin/compras/index', [App\Http\Controllers\CompraController::class, 'index'])
 ->name('compras.index')
 ->middleware('auth');
