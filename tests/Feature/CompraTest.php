@@ -466,6 +466,71 @@ class CompraTest extends TestCase
         }
     }
 
+    public function test_guarda_notas_de_credito_con_importes_y_movimientos_negativos(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $usuario = User::factory()->create();
+        DB::table('stocks')->insert([
+            'articulo_id' => $articulos[0], 'punto' => 'Deposito',
+            'cantidad' => '5.125', 'precioCto' => 1, 'precioVta' => 10,
+        ]);
+        $this->actingAs($usuario);
+
+        foreach (['Nota Credito B', 'Nota Credito C'] as $indice => $tipo) {
+            $detalles = [
+                ['articulo_id' => $articulos[0], 'precio' => '2.50', 'cantidad' => '1.125', 'subtotal' => '2.80'],
+                ['articulo_id' => $articulos[1], 'precio' => '0.00', 'cantidad' => '1', 'subtotal' => '0.00'],
+            ];
+            $datos = array_merge($this->encabezado($proveedor, $detalles), [
+                'tipoCpbte' => $tipo, 'subfijo' => (string) (23 + $indice),
+            ]);
+            $this->post(route('compras.store'), $datos)->assertSessionHasNoErrors();
+            $compra = DB::table('compras')->where('tipoCpbte', $tipo)->first();
+            $this->assertNotNull($compra);
+            $this->assertDatabaseHas('compras', ['id' => $compra->id, 'total' => -2.80]);
+            $this->assertDatabaseHas('detallecpras', [
+                'compra_id' => $compra->id, 'articulo_id' => $articulos[0],
+                'cantidad' => -1.125, 'precio' => 2.50, 'subtotal' => -2.80,
+            ]);
+            $this->assertDatabaseHas('detallecpras', [
+                'compra_id' => $compra->id, 'articulo_id' => $articulos[1],
+                'cantidad' => -1, 'precio' => 0, 'subtotal' => 0,
+            ]);
+        }
+
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[0], 'punto' => 'Deposito', 'cantidad' => 2.875, 'precioCto' => 2.50]);
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[1], 'punto' => 'Deposito', 'cantidad' => -2, 'precioCto' => 0]);
+        $this->assertSame(2, DB::table('movimientos')->where('articulo_id', $articulos[0])->where('cantidad', -1.125)->count());
+    }
+
+    public function test_al_editar_se_revierten_los_efectos_segun_el_tipo_de_comprobante(): void
+    {
+        [$proveedor, $articulos] = $this->datos();
+        $usuario = User::factory()->create();
+        $detalle = [['articulo_id' => $articulos[0], 'precio' => '2.50', 'cantidad' => '2', 'subtotal' => '5.00']];
+        $datos = $this->encabezado($proveedor, $detalle);
+        $this->actingAs($usuario)->post(route('compras.store'), $datos)->assertSessionHasNoErrors();
+        $compra = DB::table('compras')->first();
+
+        $datos['tipoCpbte'] = 'Nota Credito B';
+        $this->put(route('compras.update', $compra->id), $datos)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('compras', ['id' => $compra->id, 'total' => -5]);
+        $this->assertDatabaseHas('detallecpras', ['compra_id' => $compra->id, 'cantidad' => -2, 'subtotal' => -5]);
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[0], 'cantidad' => -2]);
+        $this->assertDatabaseHas('movimientos', ['articulo_id' => $articulos[0], 'cantidad' => -4, 'observacion' => 'Ajuste por edicion de compra #'.$compra->id]);
+        $this->get(route('compras.edit', $compra->id))
+            ->assertOk()->assertViewHas('detallesIniciales', fn ($detalles) => (float) $detalles[0]['cantidad'] === 2.0
+                && (float) $detalles[0]['subtotal'] === 5.0);
+        $this->get(route('compras.show', $compra->id))->assertOk()->assertSeeText('-5.00');
+
+        $datos['tipoCpbte'] = 'Factura C';
+        $this->put(route('compras.update', $compra->id), $datos)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('compras', ['id' => $compra->id, 'total' => 5]);
+        $this->assertDatabaseHas('detallecpras', ['compra_id' => $compra->id, 'cantidad' => 2, 'subtotal' => 5]);
+        $this->assertDatabaseHas('stocks', ['articulo_id' => $articulos[0], 'cantidad' => 2]);
+        $this->assertDatabaseHas('movimientos', ['articulo_id' => $articulos[0], 'cantidad' => 4, 'observacion' => 'Ajuste por edicion de compra #'.$compra->id]);
+    }
+
     public function test_edita_compra_y_ajusta_sus_detalles_stock_y_movimientos(): void
     {
         [$proveedor, $articulos] = $this->datos();

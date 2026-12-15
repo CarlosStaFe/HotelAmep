@@ -170,7 +170,7 @@
                             <div class="col-md-2 mb-3">
                                 <label for="subtotal" class="form-label compra-item-label">Subtotal <b style="color: red;">(*)</b></label>
                                 <input type="number" class="form-control" id="subtotal" name="subtotal" value="{{ old('subtotal') }}" min="0" max="9999999999999.99" step="0.01" aria-describedby="subtotalAyuda subtotalMensaje">
-                                <small id="subtotalAyuda" class="form-text text-muted">Ajuste máximo: $1 por artículo.</small>
+                                <small id="subtotalAyuda" class="form-text text-muted">Ajuste máximo: $1 por artículo. En notas de crédito el subtotal es negativo.</small>
                                 <small id="subtotalMensaje" class="text-danger" role="status"></small>
                             </div>
                             <div class="col-md-1 mb-3">
@@ -289,6 +289,20 @@
             const cantidad = document.getElementById('cantidad');
             const subtotal = document.getElementById('subtotal');
             const mensaje = document.getElementById('subtotalMensaje');
+            const tipoCpbte = document.getElementById('tipoCpbte');
+
+            function esNotaCredito() {
+                return ['Nota Credito B', 'Nota Credito C'].includes(tipoCpbte.value);
+            }
+
+            function aplicarSignoSubtotal() {
+                subtotal.min = esNotaCredito() ? '-9999999999999.99' : '0';
+                subtotal.max = esNotaCredito() ? '0' : '9999999999999.99';
+                if (subtotal.value !== '') {
+                    const valor = subtotal.value.replace(/^-/, '');
+                    subtotal.value = esNotaCredito() && Number(valor) !== 0 ? `-${valor}` : valor;
+                }
+            }
 
             function milesimas(valor) {
                 const [entero, decimal = ''] = String(valor).split('.');
@@ -315,6 +329,7 @@
                 }
                 const total = (BigInt(centavos) * milesimas(cantidad.value) + 500n) / 1000n;
                 subtotal.value = `${total / 100n}.${String(total % 100n).padStart(2, '0')}`;
+                aplicarSignoSubtotal();
                 if (total > 999999999999999n) {
                     mensaje.textContent = 'El subtotal supera el máximo permitido.';
                 }
@@ -322,10 +337,12 @@
 
             precio.addEventListener('input', calcularSubtotal);
             cantidad.addEventListener('input', calcularSubtotal);
+            tipoCpbte.addEventListener('change', aplicarSignoSubtotal);
             subtotal.addEventListener('input', function() {
                 mensaje.textContent = '';
             });
             if (subtotal.value === '') calcularSubtotal();
+            aplicarSignoSubtotal();
         });
     </script>
     <script>
@@ -345,6 +362,7 @@
             const cargar = document.getElementById('cargarArticulo');
             const guardar = document.getElementById('guardarCompra');
             const proveedor = document.getElementById('proveedor_id');
+            const tipoCpbte = document.getElementById('tipoCpbte');
             const fechaCompra = document.getElementById('fechaCompra');
             const prefijo = document.getElementById('prefijo');
             const subfijo = document.getElementById('subfijo');
@@ -435,6 +453,11 @@
                 return `${valor / 100n}.${String(valor % 100n).padStart(2, '0')}`;
             }
 
+            function importeComprobante(valor) {
+                const signo = ['Nota Credito B', 'Nota Credito C'].includes(tipoCpbte.value) && valor !== 0n ? '-' : '';
+                return signo + importe(valor);
+            }
+
             function precioValido(valor) {
                 return /^\d{1,10}(\.\d{1,2})?$/.test(String(valor))
                     && centavos(valor) <= 9999999999n;
@@ -488,7 +511,7 @@
                     const valores = [
                         String(indice + 1), nombres.get(String(item.articulo_id)) ?? 'Artículo no disponible',
                         importe(centavos(item.precio)), String(item.cantidad),
-                        importe(subtotalDetalle(item)), vencimiento,
+                        importeComprobante(subtotalDetalle(item)), vencimiento,
                     ];
                     valores.forEach((valor, indiceColumna) => {
                         const celda = document.createElement('td');
@@ -510,9 +533,11 @@
                     fila.appendChild(acciones);
                     lista.appendChild(fila);
                 });
-                totalCompra.textContent = importe(total());
+                totalCompra.textContent = importeComprobante(total());
                 detallesInput.value = JSON.stringify(detalles);
             }
+
+            tipoCpbte.addEventListener('change', mostrar);
 
             cargar.addEventListener('click', function() {
                 mensaje.textContent = '';
@@ -536,19 +561,20 @@
                     mensaje.textContent = 'Ingrese un precio válido de hasta 99.999.999,99 con dos decimales como máximo.';
                     return;
                 }
-                if (!subtotal.value || !subtotal.checkValidity() || !subtotalValido(subtotal.value)) {
+                const subtotalAbsoluto = subtotal.value.replace(/^-/, '');
+                if (!subtotal.value || !subtotal.checkValidity() || !subtotalValido(subtotalAbsoluto)) {
                     mensaje.textContent = 'Ingrese un subtotal válido de hasta 9.999.999.999.999,99 con dos decimales como máximo.';
                     return;
                 }
                 const calculado = (centavos(precio.value) * milesimas(cantidad.value) + 500n) / 1000n;
-                const ajustado = centavos(subtotal.value);
+                const ajustado = centavos(subtotalAbsoluto);
                 if (ajustado > calculado + 100n || calculado > ajustado + 100n) {
                     mensaje.textContent = 'El subtotal no puede diferir en más de $1 del precio por la cantidad.';
                     return;
                 }
                 const detalle = {
                     articulo_id: articulo.value, precio: precio.value,
-                    cantidad: cantidad.value, subtotal: subtotal.value, vence: fechaVto.value || null,
+                    cantidad: cantidad.value, subtotal: subtotalAbsoluto, vence: fechaVto.value || null,
                 };
                 if (!detalleValido(detalle)) {
                     mensaje.textContent = 'Ingrese una cantidad válida de hasta tres decimales y, si corresponde, un vencimiento válido.';

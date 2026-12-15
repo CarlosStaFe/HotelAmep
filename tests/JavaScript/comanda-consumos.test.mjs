@@ -25,6 +25,7 @@ function opcionesListado(document = {}, tabla = {}, pdfMake = undefined, fetch =
     };
     $.fn = { dataTable: { ext: { type: { order: {} } } } };
     if (!document.getElementById) document.getElementById = () => ({ addEventListener() {} });
+    if (!document.querySelectorAll) document.querySelectorAll = () => [];
     const script = listado.slice(inicio, fin).replace("@json(asset('assets/img/pinarverde.png'))", '"/assets/img/pinarverde.png"');
     vm.runInNewContext(script, { $, document, pdfMake, fetch, FileReader, Date, console: { error() {} } });
     return opciones;
@@ -106,20 +107,20 @@ test('genera PDF de comandas abiertas de la habitación por pasajero y fecha, si
     const fila = (id, fecha, habitacion, pasajero, importe, estado, pasajeroId, precio = '4.00') => ({
         dataset: { pasajeroId },
         cells: [id, fecha, habitacion, 'Bar', pasajero, 'Café', '1', precio, importe, '3', estado, '']
-            .map(textContent => ({ textContent })),
+            .map((textContent, indice) => ({
+                textContent: indice === 1 ? `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)} ${fecha.slice(11, 16)}` : textContent,
+                dataset: { order: textContent },
+            })),
     });
     const filas = [
         fila('3', '2026-11-20 12:00:00', '10', 'Luis', '4.00', 'Abierta', '2'),
-        fila('2', '2026-11-20 11:00:00', '10', 'Ana', '-1,234.56', 'Abierta', '1'),
+        fila('2', '2026-12-02 11:00:00', '10', 'Ana', '-1,234.56', 'Abierta', '1'),
         fila('1', '2026-11-19 10:00:00', '10', 'Ana', '1,234,567.89', 'Abierta', '1', '1,234.50'),
         fila('4', '2026-11-20 10:00:00', '10', 'Ana', '100.00', 'Cerrada', '1'),
         fila('5', '2026-11-20 10:00:00', '100', 'Ana', '100.00', 'Abierta', '1'),
         fila('6', '2026-11-18 10:00:00', '10', 'Ana', '0.10', 'Abierta', '3'),
     ];
-    const tabla = { rows(selector) {
-        assert.equal(selector.search, 'none');
-        return { nodes: () => ({ toArray: () => filas }) };
-    } };
+    const tabla = { rows() { throw new Error('El cierre no debe usar el listado filtrado'); } };
     let pdf;
     let archivo;
     const pdfMake = { createPdf(definicion) {
@@ -135,7 +136,13 @@ test('genera PDF de comandas abiertas de la habitación por pasajero y fecha, si
     }
     const ahora = new Date('2026-11-20T16:55:16');
     class FechaFija extends Date { constructor() { super(ahora); } }
-    opcionesListado({ getElementById: id => campos[id] }, tabla, pdfMake, fetch, FileReader, FechaFija);
+    opcionesListado({
+        getElementById: id => campos[id],
+        querySelectorAll: selector => {
+            assert.equal(selector, '#comandasAbiertas tbody tr');
+            return filas;
+        },
+    }, tabla, pdfMake, fetch, FileReader, FechaFija);
     await campos.listarComanda.handlers.click();
     assert.equal(campos.comandaMensaje.textContent, 'Seleccione una habitación.');
     assert.equal(pdf, undefined);
@@ -161,12 +168,12 @@ test('genera PDF de comandas abiertas de la habitación por pasajero y fecha, si
     assert.deepEqual(Array.from(cuerpo.slice(1), row => [
         row[0].text || row[0], typeof row[1] === 'string' ? row[1] : '', row[6].text || row[6],
     ]), [
-        ['Ana', '2026-11-19 10:00:00', '1,234,567.89'],
-        ['Ana', '2026-11-20 11:00:00', '-1,234.56'],
+        ['Ana', '19/11/2026 10:00', '1,234,567.89'],
+        ['Ana', '02/12/2026 11:00', '-1,234.56'],
         ['Total pasajero: Ana (ID 1)', '', '1,233,333.33'],
-        ['Ana', '2026-11-18 10:00:00', '0.10'],
+        ['Ana', '18/11/2026 10:00', '0.10'],
         ['Total pasajero: Ana (ID 3)', '', '0.10'],
-        ['Luis', '2026-11-20 12:00:00', '4.00'],
+        ['Luis', '20/11/2026 12:00', '4.00'],
         ['Total pasajero: Luis (ID 2)', '', '4.00'],
         ['Total habitación 10', '', '1,233,337.43'],
     ]);
@@ -185,7 +192,7 @@ test('informa el error si no se puede cargar el logo del PDF', async () => {
     const tabla = { rows: () => ({ nodes: () => ({ toArray: () => [fila] }) }) };
     let creado = false;
     const pdfMake = { createPdf() { creado = true; } };
-    opcionesListado({ getElementById: id => campos[id] }, tabla, pdfMake, async () => ({ ok: false, status: 404 }));
+    opcionesListado({ getElementById: id => campos[id], querySelectorAll: () => [fila] }, tabla, pdfMake, async () => ({ ok: false, status: 404 }));
     await campos.listarComanda.handlers.click();
     assert.match(campos.comandaMensaje.textContent, /No se pudo cargar el logo/);
     assert.equal(campos.listarComanda.disabled, false);

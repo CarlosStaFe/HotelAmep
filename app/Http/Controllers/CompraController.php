@@ -59,8 +59,8 @@ class CompraController extends Controller
             ->map(fn ($detalle) => [
                 'articulo_id' => (string) $detalle->articulo_id,
                 'precio' => (string) $detalle->precio,
-                'cantidad' => (string) $detalle->cantidad,
-                'subtotal' => (string) $detalle->subtotal,
+                'cantidad' => ltrim((string) $detalle->cantidad, '-'),
+                'subtotal' => ltrim((string) $detalle->subtotal, '-'),
                 'vence' => $detalle->vence,
             ])
             ->all();
@@ -356,6 +356,7 @@ class CompraController extends Controller
         ])->validate()['detalles'];
 
         $total = 0;
+        $notaCredito = in_array($datos['tipoCpbte'], ['Nota Credito B', 'Nota Credito C'], true);
         foreach ($detalles as &$detalle) {
             [$entero, $decimal] = array_pad(explode('.', (string) $detalle['precio'], 2), 2, '');
             $centavos = (int) $entero * 100 + (int) str_pad($decimal, 2, '0');
@@ -376,11 +377,14 @@ class CompraController extends Controller
                 throw ValidationException::withMessages(['detalles_json' => 'El total de la compra supera el máximo permitido.']);
             }
             $total += $subtotal;
-            $detalle['subtotal_calculado'] = $this->formatearCentavos($subtotal);
+            $detalle['subtotal_calculado'] = $this->formatearCentavos($notaCredito ? -$subtotal : $subtotal);
+            if ($notaCredito) {
+                $detalle['cantidad'] = $this->formatearMilesimas(-$cantidadMil);
+            }
         }
         unset($detalle);
 
-        return [$datos, $detalles, $total];
+        return [$datos, $detalles, $notaCredito ? -$total : $total];
     }
 
     private function ajustarStockPorEdicion(int $compraId, int $usuarioId, $anteriores, array $nuevos): void
@@ -491,7 +495,9 @@ class CompraController extends Controller
 
     private function formatearCentavos(int $centavos): string
     {
-        return intdiv($centavos, 100).'.'.str_pad((string) ($centavos % 100), 2, '0', STR_PAD_LEFT);
+        $absoluto = abs($centavos);
+
+        return ($centavos < 0 ? '-' : '').intdiv($absoluto, 100).'.'.str_pad((string) ($absoluto % 100), 2, '0', STR_PAD_LEFT);
     }
 
     private function aMilesimas(string|int|float $cantidad): int

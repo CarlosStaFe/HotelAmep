@@ -24,6 +24,28 @@
                     <h3 class="card-title"><b>Consumos registrados</b></h3>
                 </div>
                 <div class="card-body">
+                    <form action="{{ route('comandas.index') }}" method="GET" class="form-row align-items-end mb-3">
+                        <div class="col-md-2 mb-2">
+                            <label for="filtroEstado">Estado</label>
+                            <select id="filtroEstado" name="estado" class="form-control">
+                                @foreach (['Abierta', 'Cerrada', 'Todas'] as $opcion)
+                                    <option value="{{ $opcion }}" @selected($estado === $opcion)>{{ $opcion }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label for="fechaDesde">Desde</label>
+                            <input type="date" id="fechaDesde" name="fecha_desde" class="form-control" value="{{ $fechaDesde }}">
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label for="fechaHasta">Hasta</label>
+                            <input type="date" id="fechaHasta" name="fecha_hasta" class="form-control" value="{{ $fechaHasta }}">
+                        </div>
+                        <div class="col-md-auto mb-2">
+                            <button type="submit" class="btn btn-primary">Filtrar</button>
+                            <a href="{{ route('comandas.index') }}" class="btn btn-secondary">Limpiar</a>
+                        </div>
+                    </form>
                     <table id="tablaComandas" class="table table-sm table-bordered table-hover table-striped">
                         <thead>
                             <tr style="background-color: #007bff; color: white; text-align: center;">
@@ -44,24 +66,15 @@
                         </thead>
                         <tbody>
                             @foreach ($comandas as $comanda)
-                                <tr data-pasajero-id="{{ $comanda->pasajero_id }}">
-                                    <td class="text-right">{{ $comanda->id }}</td>
-                                    <td>{{ \Carbon\Carbon::parse($comanda->fecha)->format('d/m/Y H:i') }}</td>
-                                    <td>{{ $comanda->habitacion }}</td>
-                                    <td>{{ $comanda->puntoVenta }}</td>
-                                    <td>{{ $comanda->pasajero }}</td>
-                                    <td>{{ $comanda->articulo }}</td>
-                                    <td class="text-right">{{ $comanda->cantidad }}</td>
-                                    <td class="text-right" data-order="{{ $comanda->precio }}">{{ number_format($comanda->precio, 2, '.', ',') }}</td>
-                                    <td class="text-right" data-order="{{ $comanda->total }}">{{ number_format($comanda->total, 2, '.', ',') }}</td>
-                                    <td>{{ $comanda->moza }}</td>
-                                    <td>{{ $comanda->estado }}</td>
-                                    <td>{{ $comanda->observacion }}</td>
-                                    <td>{{ $comanda->usuario }}</td>
-                                </tr>
+                                @include('admin.comandas._fila', ['comanda' => $comanda])
                             @endforeach
                         </tbody>
                     </table>
+                    <table id="comandasAbiertas" hidden aria-hidden="true"><tbody>
+                        @foreach ($comandasAbiertas as $comanda)
+                            @include('admin.comandas._fila', ['comanda' => $comanda])
+                        @endforeach
+                    </tbody></table>
                 </div>
             </div>
 
@@ -82,6 +95,7 @@
                     <button type="button" id="cerrarComandaMensaje" class="close" aria-label="Cerrar mensaje"><span aria-hidden="true">&times;</span></button>
                     <span id="comandaMensaje" role="status" aria-live="polite"></span>
                 </div>
+                <p class="text-muted">El cierre y el listado de la habitación incluyen todas sus comandas abiertas, independientemente de los filtros.</p>
                 <form action="{{ route('comandas.cerrar') }}" method="POST">
                     @csrf
                 <div class="d-flex flex-wrap align-items-end mb-1">
@@ -148,7 +162,7 @@
                 return `${valor < 0n ? '-' : ''}${entero}.${String(absoluto % 100n).padStart(2, '0')}`;
             };
 
-            const tablaComandas = $('#tablaComandas').DataTable({
+            $('#tablaComandas').DataTable({
                 pageLength: 10,
                 columnDefs: [{ targets: 2, type: 'habitacion' }],
                 orderFixed: { pre: [[2, 'asc']] },
@@ -209,13 +223,14 @@
             const totalComandaAbierta = document.getElementById('totalComandaAbierta');
             const mensaje = document.getElementById('comandaMensaje');
             const contenedorMensaje = document.getElementById('comandaMensajeContenedor');
+            const filasAbiertas = Array.from(document.querySelectorAll('#comandasAbiertas tbody tr'));
             function actualizarTotalComanda() {
                 const habitacion = habitacionCerrar.value;
                 if (!habitacion) {
                     totalComandaAbierta.value = '';
                     return;
                 }
-                const filas = tablaComandas.rows({ search: 'none' }).nodes().toArray()
+                const filas = filasAbiertas
                     .filter(fila => fila.cells[2].textContent === habitacion && fila.cells[10].textContent === 'Abierta');
                 const suma = filas.reduce((total, fila) => total + aCentavos(fila.cells[8].textContent), 0n);
                 totalComandaAbierta.value = formatearTotal(suma);
@@ -242,11 +257,11 @@
                     mostrarMensaje('No se pudo cargar la herramienta para generar el PDF.');
                     return;
                 }
-                const filas = tablaComandas.rows({ search: 'none' }).nodes().toArray()
+                const filas = filasAbiertas
                     .filter(fila => fila.cells[2].textContent === habitacion && fila.cells[10].textContent === 'Abierta')
                     .sort((a, b) => a.cells[4].textContent.localeCompare(b.cells[4].textContent, 'es')
                         || a.dataset.pasajeroId.localeCompare(b.dataset.pasajeroId, 'es', { numeric: true })
-                        || a.cells[1].textContent.localeCompare(b.cells[1].textContent)
+                        || a.cells[1].dataset.order.localeCompare(b.cells[1].dataset.order)
                         || Number(a.cells[0].textContent) - Number(b.cells[0].textContent));
                 if (!filas.length) {
                     mostrarMensaje('No hay comandas abiertas para la habitación seleccionada.');

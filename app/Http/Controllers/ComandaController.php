@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mailer\Exception\ExceptionInterface as MailException;
 
@@ -23,21 +24,45 @@ class ComandaController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $comandas = DB::table('comandas')
+        $filtros = $request->validate([
+            'estado' => ['nullable', Rule::in(['Abierta', 'Cerrada', 'Todas'])],
+            'fecha_desde' => ['nullable', 'date_format:Y-m-d'],
+            'fecha_hasta' => array_merge(
+                ['nullable', 'date_format:Y-m-d'],
+                $request->filled('fecha_desde') ? ['after_or_equal:fecha_desde'] : []
+            ),
+        ]);
+        $estado = $filtros['estado'] ?? 'Abierta';
+        $fechaDesde = $filtros['fecha_desde'] ?? null;
+        $fechaHasta = $filtros['fecha_hasta'] ?? null;
+
+        $consulta = DB::table('comandas')
             ->leftJoin('articulos', 'comandas.articulo_id', '=', 'articulos.id')
             ->leftJoin('pasajeros', 'comandas.pasajero_id', '=', 'pasajeros.id')
             ->leftJoin('users', 'comandas.user_id', '=', 'users.id')
             ->select('comandas.*', 'articulos.nombre as articulo', 'pasajeros.apelyNombre as pasajero', 'users.name as usuario')
-            ->where('comandas.estado', 'Abierta')
             ->orderByDesc('comandas.fecha')
-            ->orderByDesc('comandas.id')
-            ->get();
-        $habitacionesAbiertas = $comandas->pluck('habitacion')
+            ->orderByDesc('comandas.id');
+        $comandasAbiertas = (clone $consulta)->where('comandas.estado', 'Abierta')->get();
+        $listado = clone $consulta;
+        if ($estado !== 'Todas') {
+            $listado->where('comandas.estado', $estado);
+        }
+        if ($fechaDesde) {
+            $listado->where('comandas.fecha', '>=', $fechaDesde.' 00:00:00');
+        }
+        if ($fechaHasta) {
+            $listado->where('comandas.fecha', '<=', $fechaHasta.' 23:59:59');
+        }
+        $comandas = $estado === 'Abierta' && ! $fechaDesde && ! $fechaHasta
+            ? $comandasAbiertas
+            : $listado->get();
+        $habitacionesAbiertas = $comandasAbiertas->pluck('habitacion')
             ->unique()->sort(SORT_NATURAL)->values();
 
-        return view('admin.comandas.index', compact('habitacionesAbiertas', 'comandas'));
+        return view('admin.comandas.index', compact('habitacionesAbiertas', 'comandas', 'comandasAbiertas', 'estado', 'fechaDesde', 'fechaHasta'));
     }
 
     /**

@@ -165,6 +165,56 @@ class ComandaGuardarTest extends TestCase
             ->assertDontSee('Comanda cerrada de prueba');
     }
 
+    public function test_filtra_comandas_por_estado_y_rango_de_fechas_inclusivo(): void
+    {
+        [, $pasajeros, $articulos] = $this->datos();
+        $usuario = User::factory()->create();
+        $ids = [];
+        foreach ([
+            ['Abierta', '2026-11-18 23:59:59', '10'],
+            ['Abierta', '2026-11-19 00:00:00', '10'],
+            ['Cerrada', '2026-11-20 23:59:59', '20'],
+            ['Cerrada', '2026-11-21 00:00:00', '30'],
+        ] as [$estado, $fecha, $habitacion]) {
+            $ids[] = DB::table('comandas')->insertGetId([
+                'articulo_id' => $articulos[0], 'pasajero_id' => $pasajeros[0], 'user_id' => $usuario->id,
+                'fecha' => $fecha, 'habitacion' => $habitacion, 'puntoVenta' => 'Bar',
+                'cantidad' => 1, 'precio' => 2.35, 'total' => 2.35, 'estado' => $estado,
+                'fecha_creacion' => $fecha, 'fecha_actualizacion' => $fecha,
+            ]);
+        }
+        $this->actingAs($usuario);
+        $rango = ['fecha_desde' => '2026-11-19', 'fecha_hasta' => '2026-11-20'];
+
+        $this->get(route('comandas.index', ['estado' => 'Todas'] + $rango))
+            ->assertOk()->assertViewHas('comandas', fn ($comandas) => $comandas->pluck('id')->all() === [$ids[2], $ids[1]])
+            ->assertViewHas('comandasAbiertas', fn ($comandas) => $comandas->pluck('id')->all() === [$ids[1], $ids[0]])
+            ->assertViewHas('habitacionesAbiertas', fn ($habitaciones) => $habitaciones->all() === ['10'])
+            ->assertSee('<option value="Todas" selected>Todas</option>', false)
+            ->assertSee('value="2026-11-19"', false)
+            ->assertSee('value="2026-11-20"', false);
+        $this->get(route('comandas.index', ['estado' => 'Cerrada'] + $rango))
+            ->assertOk()->assertViewHas('comandas', fn ($comandas) => $comandas->pluck('id')->all() === [$ids[2]])
+            ->assertViewHas('habitacionesAbiertas', fn ($habitaciones) => $habitaciones->all() === ['10']);
+        $this->get(route('comandas.index', ['estado' => 'Abierta'] + $rango))
+            ->assertOk()->assertViewHas('comandas', fn ($comandas) => $comandas->pluck('id')->all() === [$ids[1]]);
+        $this->get(route('comandas.index', ['estado' => 'Todas', 'fecha_hasta' => '2026-11-19']))
+            ->assertOk()->assertViewHas('comandas', fn ($comandas) => $comandas->pluck('id')->all() === [$ids[1], $ids[0]]);
+        $this->get(route('comandas.index', ['estado' => 'Todas', 'fecha_desde' => '2026-11-21']))
+            ->assertOk()->assertViewHas('comandas', fn ($comandas) => $comandas->pluck('id')->all() === [$ids[3]]);
+        $this->get(route('comandas.index', ['estado' => 'Todas']))
+            ->assertOk()->assertViewHas('comandas', fn ($comandas) => $comandas->count() === 4);
+    }
+
+    public function test_rechaza_filtros_de_comandas_invalidos(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->getJson(route('comandas.index', ['estado' => 'Otro', 'fecha_desde' => '2026-11-21', 'fecha_hasta' => '2026-11-19']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['estado', 'fecha_hasta']);
+        $this->getJson(route('comandas.index', ['fecha_desde' => '2026-99-99']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['fecha_desde']);
+    }
+
     public function test_selector_contiene_solo_habitaciones_con_comandas_abiertas_sin_duplicados(): void
     {
         [, $pasajeros, $articulos] = $this->datos();
