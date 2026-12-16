@@ -255,7 +255,7 @@ function entorno() {
         consumoProducto: elemento(), consumoPrecio: elemento(), consumoPrecioAviso: elemento(), consumoCantidad: elemento(),
         consumoMoza: elemento(), consumoMensaje: elemento(),
         habitacion: { value: '10' },
-        pasajeros: { value: '5', disabled: false, selectedIndex: 0, options: [{ textContent: 'Ana - 123' }] },
+        pasajeros: { value: '5', disabled: false, selectedIndex: 0, options: [{ textContent: 'Ana - 123 - Pensión: Media', dataset: { nombreDocumento: 'Ana - 123' } }] },
         tablaConsumos: elemento(),
     };
     Object.defineProperty(campos.tablaConsumos, 'rows', { get() { return this.children; } });

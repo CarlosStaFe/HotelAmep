@@ -39,7 +39,7 @@ class CajaIndexTest extends TestCase
             ->assertViewHas('cajas', fn ($cajas) => $cajas->count() === 2)
             ->assertSee('id="tablaCaja"', false)
             ->assertSee("order: [[1, 'asc'], [3, 'asc']]", false)
-            ->assertSee('return data.columnVersion === 2;', false)
+            ->assertSee('return data.columnVersion === 3;', false)
             ->assertSeeInOrder(['<th>Usuario</th>', '<th>Fecha de registro</th>', '<th>Última actualización</th>'], false)
             ->assertSee('data-order="2026-11-19"', false)
             ->assertSee('19/11/2026')
@@ -49,6 +49,77 @@ class CajaIndexTest extends TestCase
             ->assertSee('1,244.66')
             ->assertSee('2,000.00')
             ->assertSee('Operador de caja');
+    }
+
+    public function test_muestra_integrantes_asignados_a_la_habitacion_durante_las_fechas_de_caja(): void
+    {
+        $usuario = User::factory()->create();
+        $habitaciones = [];
+        foreach (['10', '20'] as $numero) {
+            $habitaciones[$numero] = DB::table('habitaciones')->insertGetId([
+                'numero' => $numero, 'tipo' => 'Habitación', 'estado' => 'Ocupada',
+                'plazas' => 4, 'matri' => 1, 'simple' => 0, 'venta' => true,
+            ]);
+        }
+        $localidad = DB::table('localidades')->insertGetId([
+            'id_prov' => '06', 'provincia' => 'Buenos Aires',
+            'id_local' => '123', 'localidad' => 'La Plata', 'cod_postal' => '1900',
+        ]);
+        $pasajeros = [];
+        foreach (['Ana', 'Luis <prueba>', 'Eva', 'Otro'] as $indice => $nombre) {
+            $pasajeros[$nombre] = DB::table('pasajeros')->insertGetId([
+                'tipoDocumento' => 'DNI', 'documento' => (string) (100 + $indice),
+                'apelyNombre' => $nombre, 'telefono' => '123', 'direccion' => 'Calle 1',
+                'cod_postal_id' => $localidad, 'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+            ]);
+        }
+        $reservas = [];
+        foreach ($habitaciones as $numero => $habitacion) {
+            $reservas[$numero] = DB::table('reservas')->insertGetId([
+                'habitacion_id' => $habitacion, 'pasajero_id' => $pasajeros['Ana'], 'estado' => 'Ocupada',
+                'fecha_inicio' => '2026-11-01', 'fecha_fin' => '2026-11-30',
+                'detalle' => 'Reserva', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        foreach ([
+            ['10', 'Ana', '2026-11-10', '2026-11-19'],
+            ['10', 'Ana', '2026-11-19', '2026-11-20'],
+            ['10', 'Luis <prueba>', '2026-11-24', '2026-11-25'],
+            ['10', 'Eva', '2026-11-26', '2026-11-30'],
+            ['20', 'Otro', '2026-11-19', '2026-11-24'],
+        ] as [$habitacion, $nombre, $checkin, $checkout]) {
+            DB::table('asignadas')->insert([
+                'habitacion_id' => $habitaciones[$habitacion], 'pasajero_id' => $pasajeros[$nombre],
+                'reserva_id' => $reservas[$habitacion], 'estado' => 'Ocupada',
+                'checkin' => $checkin, 'checkout' => $checkout,
+            ]);
+        }
+        $ids = [];
+        foreach ([
+            ['10', '2026-11-19', '2026-11-24'],
+            ['10', '2026-11-25', '2026-11-30'],
+            ['10', '2026-12-01', '2026-12-02'],
+            ['20', '2026-11-19', '2026-11-24'],
+        ] as [$habitacion, $checkin, $checkout]) {
+            $ids[] = DB::table('cajas')->insertGetId([
+                'checkin' => $checkin, 'checkout' => $checkout, 'habitacion' => $habitacion,
+                'efectivo' => 10, 'transferencia' => 0, 'tarjeta' => 0, 'total' => 10,
+                'user_id' => $usuario->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($usuario)->get(route('caja.index'))
+            ->assertOk()
+            ->assertViewHas('cajas', function ($cajas) use ($ids) {
+                $porId = $cajas->keyBy('id');
+                return $porId[$ids[0]]->integrantes === ['Ana', 'Luis <prueba>']
+                    && $porId[$ids[1]]->integrantes === ['Eva', 'Luis <prueba>']
+                    && $porId[$ids[2]]->integrantes === []
+                    && $porId[$ids[3]]->integrantes === ['Otro'];
+            })
+            ->assertSeeText('Integrantes de la habitación')
+            ->assertSee('Ana, Luis &lt;prueba&gt;', false)
+            ->assertSeeText('Sin asignaciones registradas');
     }
 
     public function test_listado_vacio_y_acceso_requiere_autenticacion(): void

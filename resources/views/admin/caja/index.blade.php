@@ -27,32 +27,32 @@
             <table id="tablaCaja" class="table table-sm table-bordered table-hover table-striped">
                 <thead>
                     <tr style="background-color: #007bff; color: white; text-align: center;">
-                        <th>Nro.</th>
                         <th>Check-in</th>
                         <th>Check-out</th>
-                        <th>Habitación</th>
+                        <th>Hab.</th>
+                        <th>Integrantes de la habitación</th>
                         <th>Efectivo</th>
                         <th>Transferencia</th>
                         <th>Tarjeta</th>
                         <th>Total</th>
                         <th>Usuario</th>
                         <th>Fecha de registro</th>
-                        <th>Última actualización</th>
+                        <th>Actualizada</th>
                         <th>Control</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($cajas as $caja)
                         <tr class="{{ $caja->controlado ? 'caja-controlada' : '' }}">
-                            <td class="text-right">{{ $caja->id }}</td>
                             <td data-order="{{ $caja->checkin }}">{{ \Carbon\Carbon::parse($caja->checkin)->format('d/m/Y') }}</td>
                             <td data-order="{{ $caja->checkout }}">{{ \Carbon\Carbon::parse($caja->checkout)->format('d/m/Y') }}</td>
                             <td>{{ $caja->habitacion }}</td>
+                            <td>{{ count($caja->integrantes) ? implode(', ', $caja->integrantes) : 'Sin asignaciones registradas' }}</td>
                             <td class="text-right" data-order="{{ $caja->efectivo }}">{{ number_format($caja->efectivo, 2, '.', ',') }}</td>
                             <td class="text-right" data-order="{{ $caja->transferencia }}">{{ number_format($caja->transferencia, 2, '.', ',') }}</td>
                             <td class="text-right" data-order="{{ $caja->tarjeta }}">{{ number_format($caja->tarjeta, 2, '.', ',') }}</td>
                             <td class="text-right" data-order="{{ $caja->total }}">{{ number_format($caja->total, 2, '.', ',') }}</td>
-                            <td>{{ $caja->usuario ?? 'Usuario no disponible' }} (ID {{ $caja->user_id }})</td>
+                            <td>{{ $caja->usuario ?? 'Usuario no disponible' }}</td>
                             <td data-order="{{ $caja->created_at }}">{{ $caja->created_at ? \Carbon\Carbon::parse($caja->created_at)->format('d/m/Y H:i:s') : '-' }}</td>
                             <td data-order="{{ $caja->updated_at }}">{{ $caja->updated_at ? \Carbon\Carbon::parse($caja->updated_at)->format('d/m/Y H:i:s') : '-' }}</td>
                             <td class="text-center" data-order="{{ $caja->controlado }}">
@@ -73,6 +73,7 @@
                     @endforeach
                 </tbody>
             </table>
+            <small class="form-text text-muted">Los integrantes corresponden a las asignaciones registradas durante la estadía; pueden no estar disponibles si se eliminó o modificó la reserva.</small>
         </div>
     </div>
 @stop
@@ -93,10 +94,10 @@
                 order: [[1, 'asc'], [3, 'asc']],
                 stateSave: true,
                 stateSaveParams: function(settings, data) {
-                    data.columnVersion = 2;
+                    data.columnVersion = 3;
                 },
                 stateLoadParams: function(settings, data) {
-                    return data.columnVersion === 2;
+                    return data.columnVersion === 3;
                 },
                 responsive: true,
                 autoWidth: false,

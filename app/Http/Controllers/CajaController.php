@@ -18,6 +18,27 @@ class CajaController extends Controller
             ->orderByDesc('cajas.id')
             ->get();
 
+        if ($cajas->isNotEmpty()) {
+            $asignaciones = DB::table('asignadas')
+                ->join('habitaciones', 'asignadas.habitacion_id', '=', 'habitaciones.id')
+                ->join('pasajeros', 'asignadas.pasajero_id', '=', 'pasajeros.id')
+                ->whereIn('habitaciones.numero', $cajas->pluck('habitacion')->unique())
+                ->where('asignadas.checkin', '<=', $cajas->max('checkout'))
+                ->where('asignadas.checkout', '>=', $cajas->min('checkin'))
+                ->orderBy('pasajeros.apelyNombre')
+                ->orderBy('pasajeros.id')
+                ->get(['habitaciones.numero', 'asignadas.pasajero_id', 'asignadas.checkin', 'asignadas.checkout', 'pasajeros.apelyNombre'])
+                ->groupBy('numero');
+
+            foreach ($cajas as $caja) {
+                $caja->integrantes = $asignaciones->get($caja->habitacion, collect())
+                    ->filter(fn ($asignacion) => $asignacion->checkin <= $caja->checkout && $asignacion->checkout >= $caja->checkin)
+                    ->unique('pasajero_id')
+                    ->pluck('apelyNombre')
+                    ->all();
+            }
+        }
+
         return view('admin.caja.index', compact('cajas'));
     }
 

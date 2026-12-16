@@ -32,7 +32,7 @@ function entorno(fetch) {
         document: {
             addEventListener(evento, callback) { inicioPagina = callback; },
             getElementById(id) { return elementos[id]; },
-            createElement() { return {}; },
+            createElement() { return { dataset: {} }; },
         },
         fetch, encodeURIComponent,
         console: { error(...args) { errores.push(args); } },
@@ -43,18 +43,23 @@ function entorno(fetch) {
 
 const esperar = () => new Promise(resolve => setImmediate(resolve));
 
-test('carga nombre y documento al elegir una habitación', async () => {
+test('carga nombre, documento y pensión al elegir una habitación', async () => {
     const urls = [];
     const { habitacion, pasajeros, mensaje } = entorno(async url => {
         urls.push(url);
-        return { ok: true, json: async () => [{ id: 8, nombre: 'Ana', documento: '00123' }] };
+        return { ok: true, json: async () => [
+            { id: 8, nombre: 'Ana', documento: '00123', pension: 'Media' },
+            { id: 9, nombre: 'Luis', documento: '00456', pension: null },
+        ] };
     });
     assert.equal(pasajeros.disabled, true);
     habitacion.cambiar('5');
     await esperar();
     assert.deepEqual(urls, ['/pasajeros/habitacion/5']);
     assert.equal(pasajeros.options[0].value, 8);
-    assert.equal(pasajeros.options[0].textContent, 'Ana - 00123');
+    assert.equal(pasajeros.options[0].textContent, 'Ana - 00123 - Pensión: Media');
+    assert.equal(pasajeros.options[0].dataset.nombreDocumento, 'Ana - 00123');
+    assert.equal(pasajeros.options[1].textContent, 'Luis - 00456 - Pensión: Sin especificar');
     assert.equal(pasajeros.disabled, false);
     assert.equal(mensaje.textContent, '');
     habitacion.cambiar('');
@@ -72,7 +77,7 @@ test('ignora respuestas tardías e informa errores de carga', async () => {
     pendientes[0]({ ok: true, json: async () => [{ id: 1, nombre: 'Anterior', documento: '111' }] });
     await esperar();
     assert.equal(pasajeros.options.length, 1);
-    assert.equal(pasajeros.options[0].textContent, 'Nuevo - 222');
+    assert.equal(pasajeros.options[0].textContent, 'Nuevo - 222 - Pensión: Sin especificar');
     habitacion.cambiar('3');
     pendientes[2]({ ok: false, status: 500 });
     await esperar();

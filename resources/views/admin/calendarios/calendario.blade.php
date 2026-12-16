@@ -64,9 +64,6 @@
                             <option value="4">4</option>
                             <option value="5">5</option>
                             <option value="6">6</option>
-                            <option value="7">7</option>
-                            <option value="8">8</option>
-                            <option value="9">9</option>
                         </select>
                     </div>
                     
@@ -148,11 +145,45 @@
                                 @enderror
                             </div>
                         </div>
-                        <div class="row">
-                            <div class="form-group col-md-6">
-                                <label for="ocupacion_pasajero_id">Pasajero <b style="color: red;">(*)</b></label>
-                                <select class="form-control" id="ocupacion_pasajero_id">
-                                    <option value="">Seleccione un pasajero</option>
+                        <div class="form-group">
+                            <input type="hidden" id="ocupacion_pasajero_id">
+                            <div class="row align-items-center mb-2">
+                                <div class="col-lg-3 col-sm-5 mb-2 d-flex align-items-center">
+                                    <label for="buscarPasajeros" class="mb-0 mr-2">Buscar:</label>
+                                    <input type="search" id="buscarPasajeros" class="form-control form-control-sm" placeholder="Apellido, nombre o documento">
+                                </div>
+                                <div class="col-lg-3 col-sm-5 mb-2 d-flex align-items-center">
+                                    <label for="ocupacion_pension" class="mb-0 mr-2">Pensión:</label>
+                                    <select id="ocupacion_pension" name="pension_actual" class="form-control form-control-sm">
+                                        <option value="">Seleccione</option>
+                                        @foreach (['Completa', 'Media', 'Desayuno'] as $pension)
+                                            <option value="{{ $pension }}" @selected(old('pension_actual') === $pension)>{{ $pension }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-auto mb-2 form-check ml-3">
+                                    <input type="checkbox" class="form-check-input" id="ocupacion_celiaco" name="celiaco_actual" value="1" @checked(old('celiaco_actual'))>
+                                    <label class="form-check-label" for="ocupacion_celiaco">Celíaco</label>
+                                </div>
+                                <div class="col-auto mb-2 form-check ml-3">
+                                    <input type="checkbox" class="form-check-input" id="ocupacion_vegano" name="vegano_actual" value="1" @checked(old('vegano_actual'))>
+                                    <label class="form-check-label" for="ocupacion_vegano">Vegano</label>
+                                </div>
+                                <div class="col-auto mb-2 form-check ml-3">
+                                    <input type="hidden" name="cochera" value="0">
+                                    <input type="checkbox" class="form-check-input" id="ocupacion_cochera" name="cochera" value="1" @checked(old('cochera'))>
+                                    <label class="form-check-label" for="ocupacion_cochera">Cochera</label>
+                                </div>
+                            </div>
+                            <small class="form-text text-muted mb-2">Pensión y alimentación corresponden al pasajero seleccionado; cochera corresponde a la reserva.</small>
+                            <div class="table-responsive">
+                                <table id="tablaSeleccionPasajeros" class="table table-sm table-bordered table-hover">
+                                    <thead>
+                                        <tr style="background-color: #007bff; color: white; text-align: center;">
+                                            <th>Apellido y nombre</th><th>Documento</th><th>Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody hidden>
                                     @foreach ($pasajeros ?? [] as $pasajero)
                                         @php
                                             $nacimiento = $pasajero->fechaNacimiento
@@ -162,28 +193,50 @@
                                                 ? (int) floor($nacimiento->diffInYears(today()))
                                                 : null;
                                         @endphp
-                                        <option value="{{ $pasajero->id }}" data-cuenta-pax="{{ is_numeric($edadPasajero) && $edadPasajero < 5 ? '0' : '1' }}"  {{ old('pasajero_id') == $pasajero->id ? 'selected' : '' }} {{ is_numeric($edadPasajero) && $edadPasajero < 5 ? 'style=color:red' : '' }}>
-                                            {{ $pasajero->apelyNombre }} - {{ $pasajero->documento }} - Edad: {{ $edadPasajero ?? 'N/D' }}
-                                        </option>
+                                        <tr>
+                                            <td>
+                                                <label for="seleccionPasajero{{ $pasajero->id }}" class="mb-0 {{ $edadPasajero !== null && $edadPasajero < 5 ? 'text-danger' : '' }}">
+                                                    <input type="radio" id="seleccionPasajero{{ $pasajero->id }}" name="seleccion_pasajero" value="{{ $pasajero->id }}"
+                                                        aria-label="Seleccionar {{ $pasajero->apelyNombre }}, documento {{ $pasajero->documento }}"
+                                                        data-nombre="{{ $pasajero->apelyNombre }} - {{ $pasajero->documento }} - Edad: {{ $edadPasajero ?? 'N/D' }}"
+                                                        data-cuenta-pax="{{ $edadPasajero !== null && $edadPasajero < 5 ? '0' : '1' }}"
+                                                        onchange="seleccionarPasajeroModal(this.value)">
+                                                    {{ $pasajero->apelyNombre }}
+                                                    <small>(Edad: {{ $edadPasajero ?? 'N/D' }})</small>
+                                                </label>
+                                            </td>
+                                            <td>{{ $pasajero->documento }}</td>
+                                            <td class="text-center">
+                                                @if (auth()->user()->canAccessMenu('pasajeros.index'))
+                                                    <a href="{{ route('pasajeros.edit', ['id' => $pasajero->id, 'origen' => 'calendario']) }}" class="btn btn-success btn-sm"
+                                                        onclick="return guardarModalParaEditarPasajero()"
+                                                        aria-label="Editar {{ $pasajero->apelyNombre }}, documento {{ $pasajero->documento }}">Editar</a>
+                                                @else
+                                                    -
+                                                @endif
+                                            </td>
+                                        </tr>
                                     @endforeach
-                                </select>
-                                @error('pasajero_id')
-                                    <small class="text-danger ocupacion-error">{{ $message }}</small>
-                                @enderror
+                                    </tbody>
+                                </table>
                             </div>
+                            <small id="pasajeroSeleccionado" class="form-text text-muted" aria-live="polite">Ningún pasajero seleccionado.</small>
+                            <small id="tablaPasajerosMensaje" class="form-text text-warning" role="status"></small>
+                        </div>
+                        <div class="row">
                             <div class="form-group col-md-3">
                                 <label for="ocupacion_comanda">Comanda? <b style="color: red;">(*)</b></label>
-                                <select class="form-control" id="ocupacion_comanda">
+                                <select class="form-control" id="ocupacion_comanda" name="comanda_actual">
                                     <option value="">Elija</option>
-                                    <option value="SI" {{ old('comanda') == 'SI' ? 'selected' : '' }}>SI</option>
-                                    <option value="NO" {{ old('comanda') == 'NO' ? 'selected' : '' }}>NO</option>
+                                    <option value="SI" {{ old('comanda_actual', old('comanda')) == 'SI' ? 'selected' : '' }}>SI</option>
+                                    <option value="NO" {{ old('comanda_actual', old('comanda')) == 'NO' ? 'selected' : '' }}>NO</option>
                                 </select>
                                 @error('comanda')
                                     <small class="text-danger ocupacion-error">{{ $message }}</small>
                                 @enderror
                             </div>
                             <div class="form-group col-md-3 d-flex align-items-end">
-                                <button type="button" class="btn btn-primary" onclick="agregarPasajeroModal()">Cargar</button>
+                                <button type="button" class="btn btn-success" onclick="agregarPasajeroModal()">Cargar</button>
                             </div>
                         </div>
                         <div id="pasajerosModalMensaje" class="text-danger mb-2" role="alert"></div>
@@ -193,6 +246,7 @@
                                     <tr>
                                         <th>Pasajero</th>
                                         <th>Comanda</th>
+                                        <th>Pensión y alimentación</th>
                                         <th></th>
                                     </tr>
                                 </thead>
@@ -222,6 +276,7 @@
         let habitacionesFiltradasActuales = [];
         let habitacionAnterior = @json(old('habitacion_id', ''));
         let habitacionSeleccionadaModal = '';
+        const pasajerosDisponiblesModal = new Map();
         const eventosCalendario = @json($calendario ?? []);
         const habitaciones = @json($habitaciones ?? []);
 
@@ -237,6 +292,25 @@
             const texto = String(valor).trim();
             return texto.length >= 10 ? texto.slice(0, 10) : texto;
         };
+
+        function seleccionarPasajeroModal(id) {
+            const pasajero = document.getElementById('ocupacion_pasajero_id');
+            const seleccionado = pasajerosDisponiblesModal.get(String(id));
+            for (const radio of pasajerosDisponiblesModal.values()) radio.checked = radio === seleccionado;
+            pasajero.value = seleccionado ? seleccionado.value : '';
+            pasajero.dataset.nombre = seleccionado ? seleccionado.dataset.nombre : '';
+            pasajero.dataset.cuentaPax = seleccionado ? seleccionado.dataset.cuentaPax : '';
+            document.getElementById('pasajeroSeleccionado').textContent = seleccionado
+                ? `Seleccionado: ${seleccionado.dataset.nombre}`
+                : 'Ningún pasajero seleccionado.';
+            return Boolean(seleccionado);
+        }
+
+        function establecerPreferenciasModal(preferencias) {
+            document.getElementById('ocupacion_pension').value = preferencias.pension || '';
+            document.getElementById('ocupacion_celiaco').checked = String(preferencias.celiaco) === '1' || preferencias.celiaco === true;
+            document.getElementById('ocupacion_vegano').checked = String(preferencias.vegano) === '1' || preferencias.vegano === true;
+        }
 
         function agregarPasajeroModal() {
             const habitacion = document.getElementById('ocupacion_habitacion_id');
@@ -267,7 +341,7 @@
                 mensaje.textContent = 'No se pudo determinar la cantidad de plazas de la habitación.';
                 return;
             }
-            const cuentaPax = pasajero.options[pasajero.selectedIndex].dataset.cuentaPax !== '0';
+            const cuentaPax = pasajero.dataset.cuentaPax !== '0';
             if (cuentaPax && contarPasajerosModal() >= plazas) {
                 mensaje.textContent = `La habitación tiene ${plazas} plaza(s); no se pueden agregar más pasajeros.`;
                 return;
@@ -276,8 +350,12 @@
             const fila = document.createElement('tr');
             fila.dataset.pasajeroId = pasajero.value;
             fila.dataset.cuentaPax = cuentaPax ? '1' : '0';
+            fila.dataset.comanda = comanda.value;
+            fila.dataset.pension = document.getElementById('ocupacion_pension').value;
+            fila.dataset.celiaco = document.getElementById('ocupacion_celiaco').checked ? '1' : '0';
+            fila.dataset.vegano = document.getElementById('ocupacion_vegano').checked ? '1' : '0';
             const nombre = document.createElement('td');
-            nombre.textContent = pasajero.options[pasajero.selectedIndex].textContent.trim();
+            nombre.textContent = pasajero.dataset.nombre.trim();
             const etiquetaNombre = nombre.textContent;
             if (!cuentaPax) nombre.textContent += ' (menor de 5 años, no cuenta como pasajero)';
             const opcionComanda = document.createElement('td');
@@ -292,6 +370,19 @@
             comandaInput.value = comanda.value;
             opcionComanda.appendChild(pasajeroInput);
             opcionComanda.appendChild(comandaInput);
+            const preferencias = document.createElement('td');
+            preferencias.textContent = [
+                fila.dataset.pension || 'Sin pensión indicada',
+                ...(fila.dataset.celiaco === '1' ? ['Celíaco'] : []),
+                ...(fila.dataset.vegano === '1' ? ['Vegano'] : []),
+            ].join(' · ');
+            for (const campo of ['pension', 'celiaco', 'vegano']) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = `pasajeros[p${pasajero.value}][${campo}]`;
+                input.value = fila.dataset[campo];
+                preferencias.appendChild(input);
+            }
             const acciones = document.createElement('td');
             const quitar = document.createElement('button');
             quitar.type = 'button';
@@ -305,8 +396,10 @@
             acciones.appendChild(quitar);
             fila.appendChild(nombre);
             fila.appendChild(opcionComanda);
+            fila.appendChild(preferencias);
             fila.appendChild(acciones);
             cuerpo.appendChild(fila);
+            establecerPreferenciasModal({});
         }
 
         function contarPasajerosModal() {
@@ -354,12 +447,163 @@
                 'ocupacion_pasajero_id', 'ocupacion_comanda'].forEach(id => {
                 document.getElementById(id).value = '';
             });
+            seleccionarPasajeroModal('');
+            establecerPreferenciasModal({});
+            document.getElementById('ocupacion_cochera').checked = false;
             document.querySelectorAll('#ocupacionModal .ocupacion-error').forEach(error => error.remove());
             habitacionAnterior = '';
             habitacionSeleccionadaModal = '';
         }
 
+        function guardarModalParaEditarPasajero() {
+            const valor = id => document.getElementById(id).value;
+            const borrador = {
+                habitacion: valor('ocupacion_habitacion_id'),
+                fechaInicio: valor('ocupacion_fecha_inicio'),
+                fechaFin: valor('ocupacion_fecha_fin'),
+                seleccionado: valor('ocupacion_pasajero_id'),
+                comanda: valor('ocupacion_comanda'),
+                pension: valor('ocupacion_pension'),
+                celiaco: document.getElementById('ocupacion_celiaco').checked,
+                vegano: document.getElementById('ocupacion_vegano').checked,
+                cochera: document.getElementById('ocupacion_cochera').checked,
+                asignaciones: Array.from(document.getElementById('pasajerosModalBody').rows)
+                    .map(fila => ({
+                        id: fila.dataset.pasajeroId, comanda: fila.dataset.comanda,
+                        pension: fila.dataset.pension, celiaco: fila.dataset.celiaco, vegano: fila.dataset.vegano,
+                    })),
+                filtros: Object.fromEntries(['fecha_inicio', 'fecha_fin', 'estado', 'pasajeros']
+                    .map(id => [id, valor(id)])),
+                habitaciones: habitacionesFiltradasActuales.map(habitacion => String(habitacion.id)),
+                filtrado: !document.getElementById('resultadoBusqueda').classList.contains('d-none'),
+                fechaCalendario: formatoFechaLocal(calendario.getDate()),
+            };
+            try {
+                sessionStorage.setItem('reservaCalendarioPendiente', JSON.stringify(borrador));
+            } catch (error) {
+                console.error('No se pudo guardar la reserva temporal:', error);
+                document.getElementById('pasajerosModalMensaje').textContent =
+                    'No se pudo conservar la reserva. No se abrió la edición del pasajero.';
+                return false;
+            }
+            return true;
+        }
+
+        function restaurarModalTrasEditarPasajero() {
+            let borrador;
+            try {
+                borrador = JSON.parse(sessionStorage.getItem('reservaCalendarioPendiente'));
+            } catch (error) {
+                console.error('No se pudo recuperar la reserva temporal:', error);
+            }
+            if (!borrador || !Array.isArray(borrador.asignaciones) || !Array.isArray(borrador.habitaciones) || !borrador.filtros) {
+                abrirModalOcupacion('', '');
+                document.getElementById('pasajerosModalMensaje').textContent =
+                    'No se pudo recuperar la reserva temporal. Revise los datos antes de reservar.';
+                return;
+            }
+
+            for (const id of ['fecha_inicio', 'fecha_fin', 'estado', 'pasajeros']) {
+                document.getElementById(id).value = borrador.filtros[id];
+            }
+            if (borrador.filtrado) filtrarCalendario();
+            habitacionesFiltradasActuales = habitaciones.filter(habitacion =>
+                borrador.habitaciones.includes(String(habitacion.id))
+            );
+            habitacionAnterior = borrador.habitacion;
+            abrirModalOcupacion(borrador.fechaInicio, borrador.fechaFin);
+            document.getElementById('ocupacion_cochera').checked = borrador.cochera === true;
+            if (borrador.fechaCalendario) calendario.gotoDate(borrador.fechaCalendario);
+
+            let noRecuperados = false;
+            const comanda = document.getElementById('ocupacion_comanda');
+            for (const asignacion of borrador.asignaciones) {
+                const cantidadAnterior = document.getElementById('pasajerosModalBody').rows.length;
+                if (seleccionarPasajeroModal(asignacion.id)) {
+                    comanda.value = asignacion.comanda;
+                    establecerPreferenciasModal(asignacion);
+                    agregarPasajeroModal();
+                }
+                if (document.getElementById('pasajerosModalBody').rows.length === cantidadAnterior) noRecuperados = true;
+            }
+            if (borrador.seleccionado && !seleccionarPasajeroModal(borrador.seleccionado)) noRecuperados = true;
+            if (!borrador.seleccionado) seleccionarPasajeroModal('');
+            comanda.value = borrador.comanda;
+            establecerPreferenciasModal(borrador);
+            if (borrador.habitacion && document.getElementById('ocupacion_habitacion_id').value !== borrador.habitacion) noRecuperados = true;
+            if (noRecuperados) {
+                document.getElementById('pasajerosModalMensaje').textContent =
+                    'No se pudieron recuperar todos los datos de la reserva. Revise la habitación y los pasajeros antes de reservar.';
+                return;
+            }
+            try {
+                sessionStorage.removeItem('reservaCalendarioPendiente');
+            } catch (error) {
+                console.error('No se pudo eliminar la reserva temporal:', error);
+                document.getElementById('pasajerosModalMensaje').textContent =
+                    'No se pudo eliminar la copia temporal de la reserva. Revise la configuración del navegador.';
+            }
+            const url = new URL(window.location.href);
+            url.searchParams.delete('volver_modal');
+            window.history.replaceState(null, '', url);
+        }
+
+        function iniciarBusquedaPasajeros() {
+            const buscar = document.getElementById('buscarPasajeros');
+            const tabla = document.getElementById('tablaSeleccionPasajeros');
+            const cuerpo = tabla.tBodies[0];
+            buscar.value = '';
+            let actualizar;
+            let ajustarColumnas = () => {};
+            if (window.jQuery && jQuery.fn.DataTable) {
+                jQuery.fn.dataTable.ext.search.push(settings =>
+                    settings.nTable !== tabla || buscar.value.trim() !== ''
+                );
+                const tablaPasajeros = jQuery(tabla).DataTable({
+                    pageLength: 5,
+                    autoWidth: false,
+                    dom: 'rtip',
+                    columnDefs: [{ targets: 2, orderable: false, searchable: false }],
+                    language: {
+                        emptyTable: 'No hay pasajeros registrados',
+                        info: 'Mostrando _START_ a _END_ de _TOTAL_ pasajeros',
+                        infoEmpty: 'Mostrando 0 pasajeros',
+                        infoFiltered: '(filtrado de _MAX_ pasajeros)',
+                        search: 'Buscar:',
+                        zeroRecords: 'Ingrese una búsqueda o revise los datos ingresados.',
+                        paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' }
+                    }
+                });
+                actualizar = () => tablaPasajeros.search(buscar.value).draw();
+                ajustarColumnas = () => tablaPasajeros.columns.adjust();
+            } else {
+                document.getElementById('tablaPasajerosMensaje').textContent =
+                    'No se pudo cargar DataTables; la búsqueda se mostrará sin paginación.';
+                actualizar = () => {
+                    const terminos = buscar.value.trim().toLocaleLowerCase('es').split(/\s+/).filter(Boolean);
+                    Array.from(cuerpo.rows).forEach(fila => {
+                        const texto = `${fila.cells[0].textContent} ${fila.cells[1].textContent}`.toLocaleLowerCase('es');
+                        fila.hidden = !terminos.length || !terminos.every(termino => texto.includes(termino));
+                    });
+                };
+                actualizar();
+            }
+            buscar.addEventListener('input', actualizar);
+            if (window.jQuery && typeof jQuery.fn.modal === 'function') {
+                jQuery('#ocupacionModal').on('shown.bs.modal', function () {
+                    buscar.value = '';
+                    actualizar();
+                    ajustarColumnas();
+                });
+            }
+            cuerpo.hidden = false;
+        }
+
         document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('#tablaSeleccionPasajeros input[name="seleccion_pasajero"]').forEach(radio => {
+                pasajerosDisponiblesModal.set(radio.value, radio);
+            });
+            iniciarBusquedaPasajeros();
             const calendarEl = document.getElementById('calendar');
             if (!calendarEl) return;
         
@@ -416,11 +660,34 @@
                     @json(old('fecha_inicio', '')),
                     @json(old('fecha_fin', ''))
                 );
+                let pasajerosNoRecuperados = false;
+                const comandaActual = document.getElementById('ocupacion_comanda').value;
+                const preferenciasActuales = {
+                    pension: document.getElementById('ocupacion_pension').value,
+                    celiaco: document.getElementById('ocupacion_celiaco').checked,
+                    vegano: document.getElementById('ocupacion_vegano').checked,
+                };
                 Object.values(@json(old('pasajeros', []))).forEach(asignacion => {
-                    document.getElementById('ocupacion_pasajero_id').value = asignacion.id;
+                    const cantidadAnterior = document.getElementById('pasajerosModalBody').rows.length;
+                    if (!seleccionarPasajeroModal(asignacion.id)) {
+                        pasajerosNoRecuperados = true;
+                        return;
+                    }
                     document.getElementById('ocupacion_comanda').value = asignacion.comanda;
+                    establecerPreferenciasModal(asignacion);
                     agregarPasajeroModal();
+                    if (document.getElementById('pasajerosModalBody').rows.length === cantidadAnterior) pasajerosNoRecuperados = true;
                 });
+                const seleccionadoActual = @json(old('seleccion_pasajero', ''));
+                if (seleccionadoActual && !seleccionarPasajeroModal(seleccionadoActual)) pasajerosNoRecuperados = true;
+                if (!seleccionadoActual) seleccionarPasajeroModal('');
+                establecerPreferenciasModal(preferenciasActuales);
+                document.getElementById('ocupacion_comanda').value = comandaActual;
+                if (pasajerosNoRecuperados) {
+                    document.getElementById('pasajerosModalMensaje').textContent = 'No se pudieron recuperar algunos pasajeros. Revise la lista antes de reservar.';
+                }
+            @elseif (request()->query('volver_modal') === '1')
+                restaurarModalTrasEditarPasajero();
             @endif
         });
 

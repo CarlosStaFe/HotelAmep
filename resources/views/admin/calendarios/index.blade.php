@@ -37,12 +37,12 @@
                     <table id="example1" class="table table-sm table-bordered table-hover table-striped">
                         <thead>
                             <tr style="background-color: #007bff; color: white; text-align: center;">
-                                <th style="width: 20px;">Orden</th>
                                 <th style="width: 60px;">Check-in</th>
                                 <th style="width: 60px;">Check-out</th>
                                 <th style="width: 30px;">Nro.</th>
                                 <th style="width: 180px;">Pasajero</th>
                                 <th style="width: 250px;">Detalle</th>
+                                <th style="width: 50px;">Cochera</th>
                                 <th style="width: 60px;">Estado</th>
                                 <th style="width: 80px;">Acciones</th>
                             </tr>
@@ -50,12 +50,18 @@
                         <tbody>
                             @foreach ($reservas as $reserva)
                                 <tr>
-                                    <td style="text-align: right;">{{ $loop->iteration }}</td>
                                     <td>{{ \Carbon\Carbon::parse($reserva->fecha_inicio)->format('d-m-Y') }}</td>
                                     <td>{{ \Carbon\Carbon::parse($reserva->fecha_fin)->format('d-m-Y') }}</td>
                                     <td>{{ $reserva->habitacion->numero ?? 'N/A' }}</td>
                                     <td>{{ $reserva->pasajero->apelyNombre ?? 'N/A' }}</td>
                                     <td>{{ $reserva->detalle ?? 'N/A' }}</td>
+                                    <td class="text-center">
+                                        @if ($reserva->cochera)
+                                            <i class="bi bi-car-front text-danger" role="img" aria-label="Tiene cochera" title="Tiene cochera"></i>
+                                        @else
+                                            No
+                                        @endif
+                                    </td>
                                     <td>
                                         @include('admin.calendarios._estado', ['estado' => $reserva->estado])
                                     </td>

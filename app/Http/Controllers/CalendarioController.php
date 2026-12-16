@@ -200,6 +200,10 @@ class CalendarioController extends Controller
             'pasajeros' => 'required|array|min:1',
             'pasajeros.*.id' => 'required|integer|distinct|exists:pasajeros,id',
             'pasajeros.*.comanda' => 'required|in:SI,NO',
+            'pasajeros.*.pension' => 'nullable|in:Completa,Media,Desayuno',
+            'pasajeros.*.celiaco' => 'sometimes|boolean',
+            'pasajeros.*.vegano' => 'sometimes|boolean',
+            'cochera' => 'sometimes|boolean',
         ], [
             'pasajeros.required' => 'Asigne al menos un pasajero para reservar.',
             'pasajeros.min' => 'Asigne al menos un pasajero para reservar.',
@@ -254,6 +258,7 @@ class CalendarioController extends Controller
                 'fecha_fin' => $datos['fecha_fin'],
                 'detalle' => $detalle,
                 'estado' => 'Reservada',
+                'cochera' => $datos['cochera'] ?? false,
             ]);
 
             $ahora = now();
@@ -265,6 +270,9 @@ class CalendarioController extends Controller
                     'estado' => $reserva->estado,
                     'checkin' => $datos['fecha_inicio'],
                     'checkout' => $datos['fecha_fin'],
+                    'pension' => $asignacion['pension'] ?? null,
+                    'celiaco' => $asignacion['celiaco'] ?? false,
+                    'vegano' => $asignacion['vegano'] ?? false,
                     'created_at' => $ahora,
                     'updated_at' => $ahora,
                 ];

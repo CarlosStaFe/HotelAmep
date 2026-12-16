@@ -37,13 +37,15 @@
                     <table id="example1" class="table table-sm table-bordered table-hover table-striped">
                         <thead>
                             <tr style="background-color: #007bff; color: white; text-align: center;">
-                                <th style="width: 20px;">Orden</th>
                                 <th style="width: 60px;">Check-in</th>
                                 <th style="width: 60px;">Check-out</th>
                                 <th style="width: 30px;">Nro.</th>
                                 <th style="width: 200px;">Pasajero</th>
                                 <th style="width: 60px;">Documento</th>
                                 <th style="width: 40px;">Comanda</th>
+                                <th style="width: 40px;">Pensión</th>
+                                <th style="width: 40px;">Celíaco</th>
+                                <th style="width: 40px;">Vegano</th>
                                 <th style="width: 40px;">Estado</th>
                                 <th style="width: 40px;">Acciones</th>
                             </tr>
@@ -55,7 +57,6 @@
                                     $checkout = \Carbon\Carbon::parse($asignada->checkout);
                                 @endphp
                                 <tr>
-                                    <td style="text-align: right;">{{ $loop->iteration }}</td>
                                     <td data-order="{{ $checkin->format('Y-m-d') }}"><span class="fecha-checkin">{{ $checkin->format('d-m-Y') }}</span></td>
                                     <td data-order="{{ $checkout->format('Y-m-d') }}"><span class="fecha-checkout">{{ $checkout->format('d-m-Y') }}</span></td>
                                     <td><span class="numero-habitacion" data-habitacion-id="{{ $asignada->habitacion_id }}">{{ $asignada->habitacion->numero ?? 'N/A' }}</span></td>
@@ -64,6 +65,9 @@
                                     <td style="text-align: center;">
                                         <span class="badge {{ $asignada->pasajero->usaComanda ? 'badge-success' : 'badge-danger' }}">{{ $asignada->pasajero->usaComanda ? 'SI' : 'NO' }}</span>
                                     </td>
+                                    <td>{{ $asignada->pension ?? 'Sin especificar' }}</td>
+                                    <td style="text-align: center;">@if ($asignada->celiaco)<span class="badge badge-success">SI</span>@else No @endif</td>
+                                    <td style="text-align: center;">@if ($asignada->vegano)<span class="badge badge-success">SI</span>@else No @endif</td>
                                     <td style="text-align: left;">
                                         @include('admin.calendarios._estado', ['estado' => $asignada->estado])
                                     </td>

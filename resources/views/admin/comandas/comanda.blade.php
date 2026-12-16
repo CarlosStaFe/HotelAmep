@@ -377,7 +377,7 @@
                 String(cuerpo.rows.length + 1), String(articuloConsumo.id), articuloConsumo.nombre + (devolucion ? ' (Devolución)' : ''),
                 formatearImporte(centavos), (devolucion ? '-' : '') + cantidad,
                 (devolucion && importe > 0n ? '-' : '') + formatearImporte(importe),
-                pasajero.options[pasajero.selectedIndex].textContent, moza,
+                pasajero.options[pasajero.selectedIndex].dataset.nombreDocumento, moza,
             ];
             valores.forEach((valor, indice) => {
                 const celda = document.createElement('td');
@@ -534,7 +534,8 @@
                     pasajeros.forEach((pasajero) => {
                         const option = document.createElement('option');
                         option.value = pasajero.id;
-                        option.textContent = `${pasajero.nombre} - ${pasajero.documento}`;
+                        option.dataset.nombreDocumento = `${pasajero.nombre} - ${pasajero.documento}`;
+                        option.textContent = `${option.dataset.nombreDocumento} - Pensión: ${pasajero.pension || 'Sin especificar'}`;
 
                         if (pasajeroSeleccionado && String(pasajeroSeleccionado) === String(pasajero.id)) {
                             option.selected = true;

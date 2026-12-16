@@ -256,6 +256,7 @@ class CalendarioReservaTest extends TestCase
 
         $this->assertDatabaseHas('reservas', ['id' => $reserva->id, 'habitacion_id' => $habitacion]);
         $this->assertDatabaseCount('asignadas', 2);
+        $this->get(route('calendarios.index'))->assertOk()->assertDontSee('bi bi-car-front', false);
         $this->assertDatabaseMissing('asignadas', ['habitacion_id' => $libre]);
         foreach ($eventos as $id) {
             $this->assertDatabaseHas('calendarios', ['id' => $id, 'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero]);
@@ -700,6 +701,7 @@ class CalendarioReservaTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $reserva = Reserva::firstOrFail();
+        $this->assertDatabaseHas('reservas', ['id' => $reserva->id, 'cochera' => false]);
         $descripcion = 'Ana Perez (Comanda: SI), Luis Perez (Comanda: NO)';
         $this->assertSame('Ana Perez - 111', $reserva->detalle);
         $this->assertDatabaseCount('asignadas', 2);
@@ -711,6 +713,9 @@ class CalendarioReservaTest extends TestCase
                 'estado' => 'Reservada',
                 'checkin' => '2026-11-10',
                 'checkout' => '2026-11-10',
+                'pension' => null,
+                'celiaco' => false,
+                'vegano' => false,
             ]);
         }
         $this->assertDatabaseHas('calendarios', [
@@ -732,6 +737,53 @@ class CalendarioReservaTest extends TestCase
             'description' => $descripcion,
             'estado' => 'Confirmada',
         ]);
+    }
+
+    public function test_reserva_guarda_pension_y_dietas_por_pasajero_y_cochera_por_reserva(): void
+    {
+        $habitacion = $this->habitacion(1);
+        $primero = $this->pasajero('Ana Perez', '111', null);
+        $segundo = $this->pasajero('Luis Perez', '222', null);
+        $this->evento($habitacion, '2026-11-10');
+        $this->actingAs(User::factory()->create())->post(route('calendarios.reservar'), [
+            'habitacion_id' => $habitacion, 'fecha_inicio' => '2026-11-10', 'fecha_fin' => '2026-11-10',
+            'cochera' => '1',
+            'pasajeros' => [
+                ['id' => $primero, 'comanda' => 'SI', 'pension' => 'Completa', 'celiaco' => '1', 'vegano' => '0'],
+                ['id' => $segundo, 'comanda' => 'NO', 'pension' => 'Media', 'celiaco' => '0', 'vegano' => '1'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $reserva = Reserva::firstOrFail();
+        $this->assertDatabaseHas('reservas', ['id' => $reserva->id, 'cochera' => true]);
+        $this->assertDatabaseHas('asignadas', [
+            'reserva_id' => $reserva->id, 'pasajero_id' => $primero,
+            'pension' => 'Completa', 'celiaco' => true, 'vegano' => false,
+        ]);
+        $this->assertDatabaseHas('asignadas', [
+            'reserva_id' => $reserva->id, 'pasajero_id' => $segundo,
+            'pension' => 'Media', 'celiaco' => false, 'vegano' => true,
+        ]);
+        $asignadas = $this->get(route('calendarios.asignadas'))->assertOk()
+            ->assertSeeText('Pensión')->assertSeeText('Celíaco')->assertSeeText('Vegano')
+            ->assertSeeText('Completa')->assertSeeText('Media');
+        $this->assertSame(2, substr_count($asignadas->getContent(), '<td style="text-align: center;"><span class="badge badge-success">SI</span></td>'));
+        $this->assertSame(2, substr_count($asignadas->getContent(), '<td style="text-align: center;"> No </td>'));
+        $this->get(route('calendarios.index'))->assertOk()->assertSeeText('Cochera')
+            ->assertSee('class="bi bi-car-front text-danger" role="img" aria-label="Tiene cochera"', false);
+    }
+
+    public function test_rechaza_preferencias_de_reserva_invalidas(): void
+    {
+        $habitacion = $this->habitacion(1);
+        $pasajero = $this->pasajero('Ana', '111', null);
+        $this->evento($habitacion, '2026-11-10');
+        $this->actingAs(User::factory()->create())->post(route('calendarios.reservar'), [
+            'habitacion_id' => $habitacion, 'fecha_inicio' => '2026-11-10', 'fecha_fin' => '2026-11-10',
+            'cochera' => 'otro',
+            'pasajeros' => [['id' => $pasajero, 'comanda' => 'SI', 'pension' => 'Otra', 'celiaco' => 'otro', 'vegano' => 'otro']],
+        ])->assertSessionHasErrors(['cochera', 'pasajeros.0.pension', 'pasajeros.0.celiaco', 'pasajeros.0.vegano']);
+        $this->assertDatabaseCount('reservas', 0);
     }
 
     public function test_rechaza_rango_incompleto_o_ya_reservado_sin_modificar_eventos(): void
@@ -822,6 +874,43 @@ class CalendarioReservaTest extends TestCase
         $this->assertDatabaseCount('reservas', 0);
     }
 
+    public function test_modal_muestra_tabla_de_pasajeros_con_documento_y_datos_para_asignarlos(): void
+    {
+        Carbon::setTestNow('2026-12-15 12:00:00');
+        $adulto = $this->pasajero('Ana <Test>', '111', '1990-01-01');
+        $menor = $this->pasajero('Luis', '222', '2024-01-01');
+
+        $this->actingAs(User::factory()->create())->get(route('calendarios.calendario'))
+            ->assertOk()
+            ->assertSee('id="tablaSeleccionPasajeros"', false)
+            ->assertSee('id="buscarPasajeros"', false)
+            ->assertSeeInOrder(['<th>Apellido y nombre</th>', '<th>Documento</th>', '<th>Acción</th>'], false)
+            ->assertSee('value="'.$adulto.'"', false)
+            ->assertSee('Ana &lt;Test&gt;', false)
+            ->assertSee('aria-label="Seleccionar Ana &lt;Test&gt;, documento 111"', false)
+            ->assertSeeInOrder(['id="seleccionPasajero'.$adulto.'"', 'Ana &lt;Test&gt;', '>111</td>', 'href="'.route('pasajeros.edit', ['id' => $adulto, 'origen' => 'calendario']).'"'], false)
+            ->assertSee('aria-label="Editar Ana &lt;Test&gt;, documento 111"', false)
+            ->assertSee('onclick="return guardarModalParaEditarPasajero()"', false)
+            ->assertSee('data-cuenta-pax="0"', false)
+            ->assertSee('value="'.$menor.'"', false)
+            ->assertSee('>222</td>', false)
+            ->assertDontSee('<select class="form-control" id="ocupacion_pasajero_id">', false);
+        Carbon::setTestNow();
+    }
+
+    public function test_modal_oculta_edicion_de_pasajeros_sin_permiso(): void
+    {
+        $pasajero = $this->pasajero('Ana', '111', null);
+        $usuario = User::factory()->create();
+        DB::table('user_menu_access')->insert(['user_id' => $usuario->id, 'menu_key' => 'calendarios.calendario']);
+
+        $this->be($usuario)->get(route('calendarios.calendario'))
+            ->assertOk()
+            ->assertSee('aria-label="Seleccionar Ana, documento 111"', false)
+            ->assertDontSee('href="'.route('pasajeros.edit', ['id' => $pasajero, 'origen' => 'calendario']).'"', false);
+        $this->get(route('pasajeros.edit', $pasajero))->assertForbidden();
+    }
+
     public function test_la_pantalla_recupera_datos_del_modal_si_la_reserva_falla(): void
     {
         $habitacion = $this->habitacion(1);
@@ -830,7 +919,8 @@ class CalendarioReservaTest extends TestCase
         $datos = [
             'formulario' => 'reserva', 'habitacion_id' => $habitacion,
             'fecha_inicio' => '2026-11-10', 'fecha_fin' => '2026-11-11',
-            'pasajeros' => ['p'.$pasajero => ['id' => $pasajero, 'comanda' => 'SI']],
+            'cochera' => '1', 'pension_actual' => 'Media', 'vegano_actual' => '1',
+            'pasajeros' => ['p'.$pasajero => ['id' => $pasajero, 'comanda' => 'SI', 'pension' => 'Completa', 'celiaco' => '1']],
         ];
 
         $this->actingAs($usuario)->from(route('calendarios.calendario'))
@@ -840,6 +930,9 @@ class CalendarioReservaTest extends TestCase
         $this->get(route('calendarios.calendario'))
             ->assertOk()
             ->assertSee('La habitación no está disponible en todas las fechas seleccionadas.')
-            ->assertSee('Object.values({"p'.$pasajero.'":{"id":'.$pasajero.',"comanda":"SI"}})', false);
+            ->assertSee('Object.values({"p'.$pasajero.'":{"id":'.$pasajero.',"comanda":"SI","pension":"Completa","celiaco":"1"}})', false)
+            ->assertSee('<option value="Media" selected>Media</option>', false)
+            ->assertSee('name="vegano_actual" value="1" checked', false)
+            ->assertSee('name="cochera" value="1" checked', false);
     }
 }

@@ -213,15 +213,16 @@ class ComandaArticulosTest extends TestCase
             ]);
         }
         foreach ([
-            [$habitaciones[0], $reservas[0], $pasajeros[0], 'Ocupada'],
-            [$habitaciones[0], $reservas[0], $pasajeros[0], 'Ocupada'],
-            [$habitaciones[0], $reservas[0], $pasajeros[1], 'Ocupada'],
-            [$habitaciones[0], $reservas[0], $pasajeros[2], 'Reservada'],
-            [$habitaciones[1], $reservas[1], $pasajeros[3], 'Ocupada'],
-        ] as [$habitacion, $reserva, $pasajero, $estado]) {
+            [$habitaciones[0], $reservas[0], $pasajeros[0], 'Ocupada', 'Media'],
+            [$habitaciones[0], $reservas[0], $pasajeros[0], 'Ocupada', 'Completa'],
+            [$habitaciones[0], $reservas[0], $pasajeros[1], 'Ocupada', null],
+            [$habitaciones[0], $reservas[0], $pasajeros[0], 'Reservada', 'Desayuno'],
+            [$habitaciones[0], $reservas[0], $pasajeros[2], 'Reservada', 'Desayuno'],
+            [$habitaciones[1], $reservas[1], $pasajeros[3], 'Ocupada', 'Desayuno'],
+        ] as [$habitacion, $reserva, $pasajero, $estado, $pension]) {
             DB::table('asignadas')->insert([
                 'habitacion_id' => $habitacion, 'reserva_id' => $reserva, 'pasajero_id' => $pasajero,
-                'estado' => $estado, 'checkin' => '2026-11-10', 'checkout' => '2026-11-11',
+                'estado' => $estado, 'checkin' => '2026-11-10', 'checkout' => '2026-11-11', 'pension' => $pension,
             ]);
         }
         $url = route('pasajeros.habitacion', $habitaciones[0]);
@@ -230,12 +231,12 @@ class ComandaArticulosTest extends TestCase
             ->getJson($url)
             ->assertOk()
             ->assertExactJson([
-                ['id' => $pasajeros[1], 'nombre' => 'Ana', 'documento' => '00456'],
-                ['id' => $pasajeros[0], 'nombre' => 'Zoe', 'documento' => '00123'],
+                ['id' => $pasajeros[1], 'nombre' => 'Ana', 'documento' => '00456', 'pension' => null],
+                ['id' => $pasajeros[0], 'nombre' => 'Zoe', 'documento' => '00123', 'pension' => 'Completa'],
             ]);
         $this->getJson(route('pasajeros.habitacion', $habitaciones[1]))
             ->assertOk()
-            ->assertExactJson([['id' => $pasajeros[3], 'nombre' => 'Otra', 'documento' => '00444']]);
+            ->assertExactJson([['id' => $pasajeros[3], 'nombre' => 'Otra', 'documento' => '00444', 'pension' => 'Desayuno']]);
         $this->getJson(route('pasajeros.habitacion', 99999))->assertNotFound();
     }
 }

@@ -21,6 +21,9 @@
                     <form action="{{ url('/admin/pasajeros/' . $pasajero->id) }}" method="POST">
                         @method('PUT')
                         @csrf
+                        @if (old('origen', request()->query('origen')) === 'calendario')
+                            <input type="hidden" name="origen" value="calendario">
+                        @endif
                         <div class="row">
                             <div class="col-md-2 mb-3">
                                 <label for="tipoDocumento" class="form-label">Tipo de documento <b style="color: red;">(*)</b></label>
@@ -169,7 +172,7 @@
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <a href="{{ url('/admin/pasajeros/index') }}" class="btn btn-secondary">Cancelar</a>
+                                    <a href="{{ old('origen', request()->query('origen')) === 'calendario' ? route('calendarios.calendario', ['volver_modal' => '1']) : route('pasajeros.index') }}" class="btn btn-secondary">Cancelar</a>
                                     <button type="submit" class="btn btn-info">Guardar</button>
                                 </div>
                             </div>

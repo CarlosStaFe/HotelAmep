@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const vista = readFileSync(new URL('../../resources/views/admin/calendarios/calendario.blade.php', import.meta.url), 'utf8');
-const inicio = vista.indexOf('        function agregarPasajeroModal() {');
+const inicio = vista.indexOf('        function seleccionarPasajeroModal(id) {');
 const fin = vista.indexOf("        document.addEventListener('DOMContentLoaded'", inicio);
 assert.ok(inicio !== -1 && fin !== -1);
 const funcion = vista.slice(inicio, fin);
@@ -20,20 +20,29 @@ function crearEntorno() {
         addEventListener(nombre, callback) { this[nombre] = callback; },
         remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); },
     });
-    const pasajero = { value: '', selectedIndex: 0, options: [{ textContent: '', dataset: {} }] };
+    const pasajero = { value: '', dataset: { nombre: '' } };
     const comanda = { value: '' };
     const habitacion = { value: '', focused: false, focus() { this.focused = true; } };
     const fechaInicio = { value: '' };
     const fechaFin = { value: '' };
+    const pension = { value: '' };
+    const celiaco = { checked: false };
+    const vegano = { checked: false };
+    const cochera = { checked: false };
     const cuerpo = crearElemento();
     Object.defineProperty(cuerpo, 'rows', { get() { return this.children; } });
     const mensaje = { textContent: '' };
     const elementos = {
         ocupacion_pasajero_id: pasajero,
+        pasajeroSeleccionado: { textContent: '' },
         ocupacion_comanda: comanda,
         ocupacion_habitacion_id: habitacion,
         ocupacion_fecha_inicio: fechaInicio,
         ocupacion_fecha_fin: fechaFin,
+        ocupacion_pension: pension,
+        ocupacion_celiaco: celiaco,
+        ocupacion_vegano: vegano,
+        ocupacion_cochera: cochera,
         pasajerosModalBody: cuerpo,
         pasajerosModalMensaje: mensaje,
     };
@@ -41,6 +50,7 @@ function crearEntorno() {
     const contexto = vm.createContext({
         habitacionAnterior: '1',
         habitacionSeleccionadaModal: '',
+        pasajerosDisponiblesModal: new Map(),
         habitaciones: [
             { id: 10, plazas: 3 },
             { id: 11, plazas: 1 },
@@ -58,12 +68,38 @@ function crearEntorno() {
     });
     vm.runInContext(funcion, contexto);
     return {
-        pasajero, comanda, habitacion, fechaInicio, fechaFin, cuerpo, mensaje, errores, contexto,
+        pasajero, comanda, habitacion, fechaInicio, fechaFin, pension, celiaco, vegano, cochera, cuerpo, mensaje, errores, contexto,
         agregar: contexto.agregarPasajeroModal,
         cambiarHabitacion: contexto.cambiarHabitacionModal,
         limpiar: contexto.limpiarFormularioOcupacion,
     };
 }
+
+test('selecciona pasajeros de distintas páginas y permite recuperar o limpiar la selección', () => {
+    const { contexto, pasajero, limpiar, habitacion, comanda, agregar, cuerpo } = crearEntorno();
+    const ana = { value: '1', dataset: { nombre: 'Ana - 123 - Edad: 30', cuentaPax: '1' }, checked: false };
+    const bebe = { value: '2', dataset: { nombre: 'Bebé - 456 - Edad: 2', cuentaPax: '0' }, checked: false };
+    contexto.pasajerosDisponiblesModal.set('1', ana);
+    contexto.pasajerosDisponiblesModal.set('2', bebe);
+
+    assert.equal(contexto.seleccionarPasajeroModal('1'), true);
+    assert.equal(pasajero.value, '1');
+    assert.equal(ana.checked, true);
+    assert.equal(contexto.seleccionarPasajeroModal(2), true);
+    assert.equal(ana.checked, false);
+    assert.equal(bebe.checked, true);
+    assert.equal(pasajero.dataset.cuentaPax, '0');
+    habitacion.value = '10';
+    comanda.value = 'NO';
+    agregar();
+    assert.equal(cuerpo.rows[0].dataset.pasajeroId, '2');
+    assert.equal(cuerpo.rows[0].dataset.cuentaPax, '0');
+    assert.match(cuerpo.rows[0].children[0].textContent, /Bebé - 456/);
+    limpiar();
+    assert.equal(bebe.checked, false);
+    assert.equal(pasajero.value, '');
+    assert.equal(contexto.seleccionarPasajeroModal('999'), false);
+});
 
 test('agrega pasajeros con su comanda, impide duplicados y permite quitarlos', () => {
     const { pasajero, comanda, habitacion, cuerpo, mensaje, agregar } = crearEntorno();
@@ -81,7 +117,7 @@ test('agrega pasajeros con su comanda, impide duplicados y permite quitarlos', (
     assert.equal(cuerpo.rows.length, 0);
 
     pasajero.value = '1';
-    pasajero.options[0].textContent = ' Ana - 123 ';
+    pasajero.dataset.nombre = ' Ana - 123 ';
     comanda.value = 'SI';
     agregar();
     assert.equal(cuerpo.rows.length, 1);
@@ -97,15 +133,46 @@ test('agrega pasajeros con su comanda, impide duplicados y permite quitarlos', (
     assert.equal(cuerpo.rows.length, 1);
 
     pasajero.value = '2';
-    pasajero.options[0].textContent = 'Luis - 456';
+    pasajero.dataset.nombre = 'Luis - 456';
     comanda.value = 'NO';
     agregar();
     assert.equal(cuerpo.rows.length, 2);
     assert.equal(cuerpo.rows[1].children[0].textContent, 'Luis - 456');
     assert.equal(cuerpo.rows[1].children[1].textContent, 'NO');
-    cuerpo.rows[0].children[2].children[0].click();
+    cuerpo.rows[0].children[3].children[0].click();
     assert.equal(cuerpo.rows.length, 1);
     assert.equal(cuerpo.rows[0].dataset.pasajeroId, '2');
+});
+
+test('guarda pensión y preferencias por pasajero y limpia la cochera al cancelar', () => {
+    const { pasajero, comanda, habitacion, pension, celiaco, vegano, cochera, cuerpo, agregar, limpiar } = crearEntorno();
+    habitacion.value = '10';
+    comanda.value = 'SI';
+    cochera.checked = true;
+    pasajero.value = '1';
+    pasajero.dataset.nombre = 'Ana';
+    pension.value = 'Completa';
+    celiaco.checked = true;
+    agregar();
+    assert.equal(cuerpo.rows[0].children[2].textContent, 'Completa · Celíaco');
+    assert.deepEqual(cuerpo.rows[0].children[2].children.map(input => [input.name, input.value]), [
+        ['pasajeros[p1][pension]', 'Completa'],
+        ['pasajeros[p1][celiaco]', '1'],
+        ['pasajeros[p1][vegano]', '0'],
+    ]);
+    assert.equal(pension.value, '');
+    assert.equal(celiaco.checked, false);
+    assert.equal(cochera.checked, true);
+    pasajero.value = '2';
+    pasajero.dataset.nombre = 'Luis';
+    pension.value = 'Media';
+    vegano.checked = true;
+    agregar();
+    assert.equal(cuerpo.rows[1].children[2].textContent, 'Media · Vegano');
+    assert.equal(cuerpo.rows[0].dataset.vegano, '0');
+    limpiar();
+    assert.equal(cochera.checked, false);
+    assert.equal(vegano.checked, false);
 });
 
 test('Reservar exige al menos un pasajero asignado', () => {
@@ -117,7 +184,7 @@ test('Reservar exige al menos un pasajero asignado', () => {
     comanda.value = 'SI';
     agregar();
     assert.equal(contexto.validarReservaModal(), true);
-    cuerpo.rows[0].children[2].children[0].click();
+    cuerpo.rows[0].children[3].children[0].click();
     assert.equal(contexto.validarReservaModal(), false);
 });
 
@@ -128,11 +195,11 @@ test('Cancelar limpia el formulario, la lista temporal y los mensajes', () => {
     fechaInicio.value = '2026-11-06';
     fechaFin.value = '2026-11-07';
     pasajero.value = '1';
-    pasajero.options[0].textContent = 'Ana - 123';
+    pasajero.dataset.nombre = 'Ana - 123';
     comanda.value = 'SI';
     agregar();
     pasajero.value = '2';
-    pasajero.options[0].textContent = 'Luis - 456';
+    pasajero.dataset.nombre = 'Luis - 456';
     agregar();
     agregar();
     assert.equal(cuerpo.rows.length, 2);
@@ -163,7 +230,7 @@ test('respeta las plazas, permite reutilizar un lugar y rechaza habitaciones con
     comanda.value = 'SI';
     for (let id = 1; id <= 3; id++) {
         pasajero.value = String(id);
-        pasajero.options[0].textContent = `Pasajero ${id}`;
+        pasajero.dataset.nombre = `Pasajero ${id}`;
         agregar();
     }
     assert.equal(cuerpo.rows.length, 3);
@@ -180,7 +247,7 @@ test('respeta las plazas, permite reutilizar un lugar y rechaza habitaciones con
     cambiarHabitacion();
     assert.equal(habitacion.value, '10');
 
-    cuerpo.rows[0].children[2].children[0].click();
+    cuerpo.rows[0].children[3].children[0].click();
     agregar();
     assert.equal(cuerpo.rows.length, 3);
     assert.equal(cuerpo.rows[2].dataset.pasajeroId, '4');
@@ -192,16 +259,16 @@ test('los menores de 5 años no consumen plazas', () => {
     cambiarHabitacion();
     comanda.value = 'SI';
     pasajero.value = '1';
-    pasajero.options[0].textContent = 'Adulto';
+    pasajero.dataset.nombre = 'Adulto';
     agregar();
     pasajero.value = '2';
-    pasajero.options[0].textContent = 'Bebé';
-    pasajero.options[0].dataset.cuentaPax = '0';
+    pasajero.dataset.nombre = 'Bebé';
+    pasajero.dataset.cuentaPax = '0';
     agregar();
     assert.equal(cuerpo.rows.length, 2);
     assert.match(cuerpo.rows[1].children[0].textContent, /menor de 5 años/);
     pasajero.value = '3';
-    pasajero.options[0].dataset.cuentaPax = '1';
+    pasajero.dataset.cuentaPax = '1';
     agregar();
     assert.equal(cuerpo.rows.length, 2);
     assert.match(mensaje.textContent, /1 plaza/);

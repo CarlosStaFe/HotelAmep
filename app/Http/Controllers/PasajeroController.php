@@ -14,17 +14,27 @@ class PasajeroController extends Controller
     public function getByHabitacion(Habitacion $habitacion): JsonResponse
     {
         $pasajeros = Pasajero::query()
+            ->select(['id', 'apelyNombre', 'documento'])
+            ->addSelect(['pension' => Asignada::query()
+                ->select('asignadas.pension')
+                ->whereColumn('pasajero_id', 'pasajeros.id')
+                ->where('habitacion_id', $habitacion->id)
+                ->where('estado', 'Ocupada')
+                ->orderByDesc('checkin')
+                ->orderByDesc('id')
+                ->limit(1)])
             ->whereIn('id', Asignada::query()
                 ->select('pasajero_id')
                 ->where('habitacion_id', $habitacion->id)
                 ->where('estado', 'Ocupada'))
             ->orderBy('apelyNombre')
             ->orderBy('id')
-            ->get(['id', 'apelyNombre', 'documento'])
+            ->get()
             ->map(fn (Pasajero $pasajero) => [
                 'id' => $pasajero->id,
                 'nombre' => $pasajero->apelyNombre,
                 'documento' => $pasajero->documento,
+                'pension' => $pasajero->pension,
             ]);
 
         return response()->json($pasajeros);
@@ -159,6 +169,7 @@ class PasajeroController extends Controller
             'cod_postal_id' => 'nullable|exists:localidades,id',
             'email' => 'nullable|email|max:100',
             'usaComanda' => 'required|boolean',
+            'origen' => 'nullable|in:calendario',
         ]);
 
         $pasajero->update([
@@ -174,7 +185,10 @@ class PasajeroController extends Controller
             'fecha_actualizacion' => now(),
         ]);
 
-        return redirect()->route('pasajeros.index')
+        return redirect()->route(
+            ($validated['origen'] ?? null) === 'calendario' ? 'calendarios.calendario' : 'pasajeros.index',
+            ($validated['origen'] ?? null) === 'calendario' ? ['volver_modal' => '1'] : []
+        )
             ->with('mensaje', 'Pasajero actualizado correctamente.')
             ->with('icono', 'success')
             ->with('showConfirmButton', false)

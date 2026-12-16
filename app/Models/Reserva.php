@@ -14,6 +14,7 @@ class Reserva extends Model
         'fecha_fin',
         'detalle',
         'estado',
+        'cochera',
     ];
 
     public function habitacion(): BelongsTo
