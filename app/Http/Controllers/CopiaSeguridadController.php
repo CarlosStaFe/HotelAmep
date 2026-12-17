@@ -118,6 +118,11 @@ class CopiaSeguridadController extends Controller
             $ruta = $this->rutaCopia($request->input('copia'));
         }
 
+        $limiteOriginal = ini_get('max_execution_time');
+        if ($limiteOriginal === false || ! function_exists('set_time_limit') || ! set_time_limit(0)) {
+            return back()->with('error', 'No se pudo ampliar el tiempo de ejecución para restaurar la copia.');
+        }
+
         try {
             $sql = File::get($ruta);
             $tablaPermisos = '(?:`[^`]+`\s*\.\s*)?`?user_menu_access`?';
@@ -126,9 +131,30 @@ class CopiaSeguridadController extends Controller
             if (! $eliminaPermisos || ! $creaPermisos || $drop[0][1] > $create[0][1]) {
                 return back()->with('error', 'La copia no contiene la tabla de permisos de menú y no puede restaurarse desde el sistema.');
             }
-            DB::connection()->getPdo()->exec($sql);
+            $conexion = DB::connection();
+            $pdo = $conexion->getPdo();
+            if ($conexion->getDriverName() === 'mysql') {
+                $modoOriginal = $pdo->query('SELECT @@SESSION.sql_mode')->fetchColumn();
+                $clavesOriginales = $pdo->query('SELECT @@SESSION.FOREIGN_KEY_CHECKS')->fetchColumn();
+                $modos = array_diff(explode(',', $modoOriginal), ['NO_ZERO_DATE', 'NO_ZERO_IN_DATE']);
+
+                try {
+                    $pdo->exec('SET SESSION sql_mode = ' . $pdo->quote(implode(',', $modos)));
+                    $pdo->exec($sql);
+                } finally {
+                    try {
+                        $pdo->exec('SET SESSION sql_mode = ' . $pdo->quote($modoOriginal));
+                    } finally {
+                        $pdo->exec('SET SESSION FOREIGN_KEY_CHECKS = ' . (int) $clavesOriginales);
+                    }
+                }
+            } else {
+                $pdo->exec($sql);
+            }
         } catch (\Throwable $e) {
-            return back()->with('error', 'No se pudo restaurar la copia: ' . $e->getMessage());
+            return back()->with('error', 'No se pudo restaurar la copia; la base de datos puede haber quedado parcialmente restaurada: ' . $e->getMessage());
+        } finally {
+            set_time_limit((int) $limiteOriginal);
         }
 
         return redirect()->route('copias.restaurar')->with('success', 'Copia de seguridad restaurada correctamente.');

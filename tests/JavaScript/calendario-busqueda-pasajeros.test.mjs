@@ -3,10 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const vista = readFileSync(new URL('../../resources/views/admin/calendarios/calendario.blade.php', import.meta.url), 'utf8');
-const inicio = vista.indexOf('        function iniciarBusquedaPasajeros() {');
-const fin = vista.indexOf("        document.addEventListener('DOMContentLoaded'", inicio);
-assert.ok(inicio !== -1 && fin !== -1);
+const codigoBusqueda = readFileSync(new URL('../../resources/views/admin/calendarios/_busqueda_pasajeros.blade.php', import.meta.url), 'utf8');
 
 function entorno(conDataTables) {
     const buscar = {
@@ -47,8 +44,8 @@ function entorno(conDataTables) {
         window: { jQuery },
         jQuery,
     });
-    vm.runInContext(vista.slice(inicio, fin), contexto);
-    contexto.iniciarBusquedaPasajeros();
+    vm.runInContext(codigoBusqueda, contexto);
+    contexto.iniciarBusquedaPasajeros('buscarPasajeros', 'tablaSeleccionPasajeros', 'tablaPasajerosMensaje', 'ocupacionModal');
     return { buscar, filas, cuerpo, tabla, mensaje, filtros, opciones, visibles: () => visibles, mostrarModal: () => mostrarModal() };
 }
 

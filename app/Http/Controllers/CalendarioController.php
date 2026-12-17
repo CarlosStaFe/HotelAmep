@@ -115,9 +115,15 @@ class CalendarioController extends Controller
             'pasajeros' => 'required|array|min:1',
             'pasajeros.*.id' => 'required|integer|distinct|exists:pasajeros,id',
             'pasajeros.*.comanda' => 'required|in:SI,NO',
+            'pasajeros.*.pension' => 'required|in:Completa,Media,Desayuno,Sin pensión',
+            'pasajeros.*.celiaco' => 'sometimes|boolean',
+            'pasajeros.*.vegetariano' => 'sometimes|boolean',
+            'pasajeros.*.diabetico' => 'sometimes|boolean',
         ], [
             'pasajeros.required' => 'Asigne al menos un pasajero.',
             'pasajeros.min' => 'Asigne al menos un pasajero.',
+            'pasajeros.*.pension.required' => 'Seleccione una pensión para cada pasajero.',
+            'pasajeros.*.pension.in' => 'La pensión seleccionada no es válida.',
         ]);
 
         DB::transaction(function () use ($datos) {
@@ -162,6 +168,10 @@ class CalendarioController extends Controller
                     'estado' => $reserva->estado,
                     'checkin' => $reserva->fecha_inicio,
                     'checkout' => $reserva->fecha_fin,
+                    'pension' => $asignacion['pension'],
+                    'celiaco' => $asignacion['celiaco'] ?? false,
+                    'vegetariano' => $asignacion['vegetariano'] ?? false,
+                    'diabetico' => $asignacion['diabetico'] ?? false,
                     'created_at' => $ahora,
                     'updated_at' => $ahora,
                 ];
@@ -200,13 +210,17 @@ class CalendarioController extends Controller
             'pasajeros' => 'required|array|min:1',
             'pasajeros.*.id' => 'required|integer|distinct|exists:pasajeros,id',
             'pasajeros.*.comanda' => 'required|in:SI,NO',
-            'pasajeros.*.pension' => 'nullable|in:Completa,Media,Desayuno',
+            'pasajeros.*.pension' => 'required|in:Completa,Media,Desayuno,Sin pensión',
             'pasajeros.*.celiaco' => 'sometimes|boolean',
+            'pasajeros.*.vegetariano' => 'sometimes|boolean',
             'pasajeros.*.vegano' => 'sometimes|boolean',
+            'pasajeros.*.diabetico' => 'sometimes|boolean',
             'cochera' => 'sometimes|boolean',
         ], [
             'pasajeros.required' => 'Asigne al menos un pasajero para reservar.',
             'pasajeros.min' => 'Asigne al menos un pasajero para reservar.',
+            'pasajeros.*.pension.required' => 'Seleccione una pensión para cada pasajero.',
+            'pasajeros.*.pension.in' => 'La pensión seleccionada no es válida.',
         ]);
 
         DB::transaction(function () use ($datos) {
@@ -270,9 +284,10 @@ class CalendarioController extends Controller
                     'estado' => $reserva->estado,
                     'checkin' => $datos['fecha_inicio'],
                     'checkout' => $datos['fecha_fin'],
-                    'pension' => $asignacion['pension'] ?? null,
+                    'pension' => $asignacion['pension'],
                     'celiaco' => $asignacion['celiaco'] ?? false,
-                    'vegano' => $asignacion['vegano'] ?? false,
+                    'vegetariano' => $asignacion['vegetariano'] ?? $asignacion['vegano'] ?? false,
+                    'diabetico' => $asignacion['diabetico'] ?? false,
                     'created_at' => $ahora,
                     'updated_at' => $ahora,
                 ];

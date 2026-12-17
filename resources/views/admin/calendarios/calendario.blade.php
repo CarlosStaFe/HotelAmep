@@ -148,31 +148,50 @@
                         <div class="form-group">
                             <input type="hidden" id="ocupacion_pasajero_id">
                             <div class="row align-items-center mb-2">
-                                <div class="col-lg-3 col-sm-5 mb-2 d-flex align-items-center">
+                                <div class="col-12 col-sm-7 mb-2 d-flex align-items-center">
                                     <label for="buscarPasajeros" class="mb-0 mr-2">Buscar:</label>
                                     <input type="search" id="buscarPasajeros" class="form-control form-control-sm" placeholder="Apellido, nombre o documento">
                                 </div>
-                                <div class="col-lg-3 col-sm-5 mb-2 d-flex align-items-center">
-                                    <label for="ocupacion_pension" class="mb-0 mr-2">Pensión:</label>
-                                    <select id="ocupacion_pension" name="pension_actual" class="form-control form-control-sm">
+                                <div class="col-12 col-sm-5 mb-2 d-flex align-items-center">
+                                    <label for="ocupacion_pension" class="mb-0 mr-2 text-nowrap flex-shrink-0">Pensión: <b style="color: red;">(*)</b></label>
+                                    <select id="ocupacion_pension" name="pension_actual" class="form-control form-control-sm" style="min-width: 0;" aria-required="true">
                                         <option value="">Seleccione</option>
-                                        @foreach (['Completa', 'Media', 'Desayuno'] as $pension)
+                                        @foreach (['Completa', 'Media', 'Desayuno', 'Sin pensión'] as $pension)
                                             <option value="{{ $pension }}" @selected(old('pension_actual') === $pension)>{{ $pension }}</option>
                                         @endforeach
                                     </select>
                                 </div>
+                            </div>
+                            <div class="row align-items-center mb-2">
                                 <div class="col-auto mb-2 form-check ml-3">
                                     <input type="checkbox" class="form-check-input" id="ocupacion_celiaco" name="celiaco_actual" value="1" @checked(old('celiaco_actual'))>
                                     <label class="form-check-label" for="ocupacion_celiaco">Celíaco</label>
                                 </div>
                                 <div class="col-auto mb-2 form-check ml-3">
-                                    <input type="checkbox" class="form-check-input" id="ocupacion_vegano" name="vegano_actual" value="1" @checked(old('vegano_actual'))>
-                                    <label class="form-check-label" for="ocupacion_vegano">Vegano</label>
+                                    <input type="checkbox" class="form-check-input" id="ocupacion_vegetariano" name="vegetariano_actual" value="1" @checked(old('vegetariano_actual', old('vegano_actual')))>
+                                    <label class="form-check-label" for="ocupacion_vegetariano">Vegetariano</label>
+                                </div>
+                                <div class="col-auto mb-2 form-check ml-3">
+                                    <input type="checkbox" class="form-check-input" id="ocupacion_diabetico" name="diabetico_actual" value="1" @checked(old('diabetico_actual'))>
+                                    <label class="form-check-label" for="ocupacion_diabetico">Diabético</label>
                                 </div>
                                 <div class="col-auto mb-2 form-check ml-3">
                                     <input type="hidden" name="cochera" value="0">
                                     <input type="checkbox" class="form-check-input" id="ocupacion_cochera" name="cochera" value="1" @checked(old('cochera'))>
                                     <label class="form-check-label" for="ocupacion_cochera">Cochera</label>
+                                </div>
+                                <div class="col-auto mb-2">
+                                    <div class="d-flex align-items-center">
+                                        <label for="ocupacion_comanda" class="mb-0 mr-3 text-nowrap">Comanda? <b style="color: red;">(*)</b></label>
+                                        <select class="form-control form-control-sm" id="ocupacion_comanda" name="comanda_actual">
+                                            <option value="">Elija</option>
+                                            <option value="SI" {{ old('comanda_actual', old('comanda')) == 'SI' ? 'selected' : '' }}>SI</option>
+                                            <option value="NO" {{ old('comanda_actual', old('comanda')) == 'NO' ? 'selected' : '' }}>NO</option>
+                                        </select>
+                                    </div>
+                                    @error('comanda')
+                                        <small class="text-danger ocupacion-error">{{ $message }}</small>
+                                    @enderror
                                 </div>
                             </div>
                             <small class="form-text text-muted mb-2">Pensión y alimentación corresponden al pasajero seleccionado; cochera corresponde a la reserva.</small>
@@ -224,17 +243,6 @@
                             <small id="tablaPasajerosMensaje" class="form-text text-warning" role="status"></small>
                         </div>
                         <div class="row">
-                            <div class="form-group col-md-3">
-                                <label for="ocupacion_comanda">Comanda? <b style="color: red;">(*)</b></label>
-                                <select class="form-control" id="ocupacion_comanda" name="comanda_actual">
-                                    <option value="">Elija</option>
-                                    <option value="SI" {{ old('comanda_actual', old('comanda')) == 'SI' ? 'selected' : '' }}>SI</option>
-                                    <option value="NO" {{ old('comanda_actual', old('comanda')) == 'NO' ? 'selected' : '' }}>NO</option>
-                                </select>
-                                @error('comanda')
-                                    <small class="text-danger ocupacion-error">{{ $message }}</small>
-                                @enderror
-                            </div>
                             <div class="form-group col-md-3 d-flex align-items-end">
                                 <button type="button" class="btn btn-success" onclick="agregarPasajeroModal()">Cargar</button>
                             </div>
@@ -243,7 +251,7 @@
                         <div class="table-responsive">
                             <table class="table table-sm">
                                 <thead>
-                                    <tr>
+                                    <tr style="background-color: #007bff; color: white; text-align: center;">
                                         <th>Pasajero</th>
                                         <th>Comanda</th>
                                         <th>Pensión y alimentación</th>
@@ -280,6 +288,8 @@
         const eventosCalendario = @json($calendario ?? []);
         const habitaciones = @json($habitaciones ?? []);
 
+        @include('admin.calendarios._busqueda_pasajeros')
+
         const normalizar = valor => String(valor ?? '')
             .trim()
             .normalize('NFD')
@@ -309,13 +319,16 @@
         function establecerPreferenciasModal(preferencias) {
             document.getElementById('ocupacion_pension').value = preferencias.pension || '';
             document.getElementById('ocupacion_celiaco').checked = String(preferencias.celiaco) === '1' || preferencias.celiaco === true;
-            document.getElementById('ocupacion_vegano').checked = String(preferencias.vegano) === '1' || preferencias.vegano === true;
+            const vegetariano = preferencias.vegetariano ?? preferencias.vegano;
+            document.getElementById('ocupacion_vegetariano').checked = String(vegetariano) === '1' || vegetariano === true;
+            document.getElementById('ocupacion_diabetico').checked = String(preferencias.diabetico) === '1' || preferencias.diabetico === true;
         }
 
-        function agregarPasajeroModal() {
+        function agregarPasajeroModal(restaurando = false) {
             const habitacion = document.getElementById('ocupacion_habitacion_id');
             const pasajero = document.getElementById('ocupacion_pasajero_id');
             const comanda = document.getElementById('ocupacion_comanda');
+            const pension = document.getElementById('ocupacion_pension');
             const cuerpo = document.getElementById('pasajerosModalBody');
             const mensaje = document.getElementById('pasajerosModalMensaje');
             mensaje.textContent = '';
@@ -336,6 +349,12 @@
                 return;
             }
 
+            if (!pension.value && !restaurando) {
+                mensaje.textContent = 'Seleccione una pensión para el pasajero.';
+                pension.focus();
+                return;
+            }
+
             const plazas = obtenerPlazasHabitacion(habitacion.value);
             if (plazas === null) {
                 mensaje.textContent = 'No se pudo determinar la cantidad de plazas de la habitación.';
@@ -351,9 +370,10 @@
             fila.dataset.pasajeroId = pasajero.value;
             fila.dataset.cuentaPax = cuentaPax ? '1' : '0';
             fila.dataset.comanda = comanda.value;
-            fila.dataset.pension = document.getElementById('ocupacion_pension').value;
+            fila.dataset.pension = pension.value;
             fila.dataset.celiaco = document.getElementById('ocupacion_celiaco').checked ? '1' : '0';
-            fila.dataset.vegano = document.getElementById('ocupacion_vegano').checked ? '1' : '0';
+            fila.dataset.vegetariano = document.getElementById('ocupacion_vegetariano').checked ? '1' : '0';
+            fila.dataset.diabetico = document.getElementById('ocupacion_diabetico').checked ? '1' : '0';
             const nombre = document.createElement('td');
             nombre.textContent = pasajero.dataset.nombre.trim();
             const etiquetaNombre = nombre.textContent;
@@ -374,9 +394,10 @@
             preferencias.textContent = [
                 fila.dataset.pension || 'Sin pensión indicada',
                 ...(fila.dataset.celiaco === '1' ? ['Celíaco'] : []),
-                ...(fila.dataset.vegano === '1' ? ['Vegano'] : []),
+                ...(fila.dataset.vegetariano === '1' ? ['Vegetariano'] : []),
+                ...(fila.dataset.diabetico === '1' ? ['Diabético'] : []),
             ].join(' · ');
-            for (const campo of ['pension', 'celiaco', 'vegano']) {
+            for (const campo of ['pension', 'celiaco', 'vegetariano', 'diabetico']) {
                 const input = document.createElement('input');
                 input.type = 'hidden';
                 input.name = `pasajeros[p${pasajero.value}][${campo}]`;
@@ -411,6 +432,10 @@
             const mensaje = document.getElementById('pasajerosModalMensaje');
             if (document.getElementById('pasajerosModalBody').rows.length === 0) {
                 mensaje.textContent = 'Asigne al menos un pasajero para reservar.';
+                return false;
+            }
+            if (Array.from(document.getElementById('pasajerosModalBody').rows).some(fila => !fila.dataset.pension)) {
+                mensaje.textContent = 'Cada pasajero debe tener una pensión. Quite y vuelva a cargar los pasajeros sin pensión.';
                 return false;
             }
             mensaje.textContent = '';
@@ -465,12 +490,14 @@
                 comanda: valor('ocupacion_comanda'),
                 pension: valor('ocupacion_pension'),
                 celiaco: document.getElementById('ocupacion_celiaco').checked,
-                vegano: document.getElementById('ocupacion_vegano').checked,
+                vegetariano: document.getElementById('ocupacion_vegetariano').checked,
+                diabetico: document.getElementById('ocupacion_diabetico').checked,
                 cochera: document.getElementById('ocupacion_cochera').checked,
                 asignaciones: Array.from(document.getElementById('pasajerosModalBody').rows)
                     .map(fila => ({
                         id: fila.dataset.pasajeroId, comanda: fila.dataset.comanda,
-                        pension: fila.dataset.pension, celiaco: fila.dataset.celiaco, vegano: fila.dataset.vegano,
+                        pension: fila.dataset.pension, celiaco: fila.dataset.celiaco,
+                        vegetariano: fila.dataset.vegetariano, diabetico: fila.dataset.diabetico,
                     })),
                 filtros: Object.fromEntries(['fecha_inicio', 'fecha_fin', 'estado', 'pasajeros']
                     .map(id => [id, valor(id)])),
@@ -522,7 +549,7 @@
                 if (seleccionarPasajeroModal(asignacion.id)) {
                     comanda.value = asignacion.comanda;
                     establecerPreferenciasModal(asignacion);
-                    agregarPasajeroModal();
+                    agregarPasajeroModal(true);
                 }
                 if (document.getElementById('pasajerosModalBody').rows.length === cantidadAnterior) noRecuperados = true;
             }
@@ -548,62 +575,11 @@
             window.history.replaceState(null, '', url);
         }
 
-        function iniciarBusquedaPasajeros() {
-            const buscar = document.getElementById('buscarPasajeros');
-            const tabla = document.getElementById('tablaSeleccionPasajeros');
-            const cuerpo = tabla.tBodies[0];
-            buscar.value = '';
-            let actualizar;
-            let ajustarColumnas = () => {};
-            if (window.jQuery && jQuery.fn.DataTable) {
-                jQuery.fn.dataTable.ext.search.push(settings =>
-                    settings.nTable !== tabla || buscar.value.trim() !== ''
-                );
-                const tablaPasajeros = jQuery(tabla).DataTable({
-                    pageLength: 5,
-                    autoWidth: false,
-                    dom: 'rtip',
-                    columnDefs: [{ targets: 2, orderable: false, searchable: false }],
-                    language: {
-                        emptyTable: 'No hay pasajeros registrados',
-                        info: 'Mostrando _START_ a _END_ de _TOTAL_ pasajeros',
-                        infoEmpty: 'Mostrando 0 pasajeros',
-                        infoFiltered: '(filtrado de _MAX_ pasajeros)',
-                        search: 'Buscar:',
-                        zeroRecords: 'Ingrese una búsqueda o revise los datos ingresados.',
-                        paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' }
-                    }
-                });
-                actualizar = () => tablaPasajeros.search(buscar.value).draw();
-                ajustarColumnas = () => tablaPasajeros.columns.adjust();
-            } else {
-                document.getElementById('tablaPasajerosMensaje').textContent =
-                    'No se pudo cargar DataTables; la búsqueda se mostrará sin paginación.';
-                actualizar = () => {
-                    const terminos = buscar.value.trim().toLocaleLowerCase('es').split(/\s+/).filter(Boolean);
-                    Array.from(cuerpo.rows).forEach(fila => {
-                        const texto = `${fila.cells[0].textContent} ${fila.cells[1].textContent}`.toLocaleLowerCase('es');
-                        fila.hidden = !terminos.length || !terminos.every(termino => texto.includes(termino));
-                    });
-                };
-                actualizar();
-            }
-            buscar.addEventListener('input', actualizar);
-            if (window.jQuery && typeof jQuery.fn.modal === 'function') {
-                jQuery('#ocupacionModal').on('shown.bs.modal', function () {
-                    buscar.value = '';
-                    actualizar();
-                    ajustarColumnas();
-                });
-            }
-            cuerpo.hidden = false;
-        }
-
         document.addEventListener('DOMContentLoaded', function () {
             document.querySelectorAll('#tablaSeleccionPasajeros input[name="seleccion_pasajero"]').forEach(radio => {
                 pasajerosDisponiblesModal.set(radio.value, radio);
             });
-            iniciarBusquedaPasajeros();
+            iniciarBusquedaPasajeros('buscarPasajeros', 'tablaSeleccionPasajeros', 'tablaPasajerosMensaje', 'ocupacionModal');
             const calendarEl = document.getElementById('calendar');
             if (!calendarEl) return;
         
@@ -665,7 +641,8 @@
                 const preferenciasActuales = {
                     pension: document.getElementById('ocupacion_pension').value,
                     celiaco: document.getElementById('ocupacion_celiaco').checked,
-                    vegano: document.getElementById('ocupacion_vegano').checked,
+                    vegetariano: document.getElementById('ocupacion_vegetariano').checked,
+                    diabetico: document.getElementById('ocupacion_diabetico').checked,
                 };
                 Object.values(@json(old('pasajeros', []))).forEach(asignacion => {
                     const cantidadAnterior = document.getElementById('pasajerosModalBody').rows.length;
@@ -675,7 +652,7 @@
                     }
                     document.getElementById('ocupacion_comanda').value = asignacion.comanda;
                     establecerPreferenciasModal(asignacion);
-                    agregarPasajeroModal();
+                    agregarPasajeroModal(true);
                     if (document.getElementById('pasajerosModalBody').rows.length === cantidadAnterior) pasajerosNoRecuperados = true;
                 });
                 const seleccionadoActual = @json(old('seleccion_pasajero', ''));

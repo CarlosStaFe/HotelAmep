@@ -161,6 +161,27 @@ class CreatePasajeroTest extends TestCase
             ->assertSee('Ana actualizada');
     }
 
+    public function test_editar_desde_asignadas_vuelve_al_modal_al_guardar_o_cancelar(): void
+    {
+        $pasajero = DB::table('pasajeros')->insertGetId([
+            'tipoDocumento' => 'DNI', 'documento' => '12345678', 'apelyNombre' => 'Ana',
+            'usaComanda' => true, 'fecha_creacion' => now(), 'fecha_actualizacion' => now(),
+        ]);
+        $editar = route('pasajeros.edit', ['id' => $pasajero, 'origen' => 'asignadas']);
+        $volver = route('calendarios.asignadas', ['volver_modal' => '1']);
+        $this->actingAs(User::factory()->create())->get($editar)->assertOk()
+            ->assertSee('name="origen" value="asignadas"', false)->assertSee('href="'.$volver.'"', false);
+        $this->from($editar)->put(route('pasajeros.update', $pasajero), [
+            'origen' => 'asignadas', 'tipoDocumento' => 'DNI', 'documento' => '', 'apelyNombre' => 'Ana', 'usaComanda' => '1',
+        ])->assertSessionHasErrors('documento')->assertRedirect($editar);
+        $this->get($editar)->assertOk()->assertSee('name="origen" value="asignadas"', false)->assertSee('href="'.$volver.'"', false);
+        $this->put(route('pasajeros.update', $pasajero), [
+            'origen' => 'asignadas', 'tipoDocumento' => 'DNI', 'documento' => '12345678',
+            'apelyNombre' => 'Ana actualizada', 'usaComanda' => '1',
+        ])->assertSessionHasNoErrors()->assertRedirect($volver);
+        $this->get($volver)->assertOk()->assertSee('restaurarAsignacionTrasEditar();', false)->assertSee('Ana actualizada');
+    }
+
     public function test_passenger_can_be_created_from_form_data(): void
     {
         $user = User::factory()->create();

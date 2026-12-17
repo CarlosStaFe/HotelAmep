@@ -17,13 +17,14 @@ function entorno() {
         ocupacion_comanda: { value: 'NO' },
         ocupacion_pension: { value: 'Media' },
         ocupacion_celiaco: { checked: false },
-        ocupacion_vegano: { checked: true },
+        ocupacion_vegetariano: { checked: true },
+        ocupacion_diabetico: { checked: true },
         ocupacion_cochera: { checked: true },
         fecha_inicio: { value: '2026-12-19' },
         fecha_fin: { value: '2026-12-28' },
         estado: { value: 'Disponible' },
         pasajeros: { value: '2' },
-        pasajerosModalBody: { rows: [{ dataset: { pasajeroId: '1', comanda: 'SI', pension: 'Completa', celiaco: '1', vegano: '0' } }] },
+        pasajerosModalBody: { rows: [{ dataset: { pasajeroId: '1', comanda: 'SI', pension: 'Completa', celiaco: '1', vegetariano: '0', diabetico: '1' } }] },
         pasajerosModalMensaje: { textContent: '' },
         resultadoBusqueda: { classList: { contains: () => false } },
     };
@@ -62,14 +63,16 @@ function entorno() {
         establecerPreferenciasModal(datos) {
             campos.ocupacion_pension.value = datos.pension || '';
             campos.ocupacion_celiaco.checked = datos.celiaco === true || datos.celiaco === '1';
-            campos.ocupacion_vegano.checked = datos.vegano === true || datos.vegano === '1';
+            campos.ocupacion_vegetariano.checked = datos.vegetariano === true || datos.vegetariano === '1';
+            campos.ocupacion_diabetico.checked = datos.diabetico === true || datos.diabetico === '1';
         },
         agregarPasajeroModal() {
             campos.pasajerosModalBody.rows.push({
                 dataset: {
                     pasajeroId: campos.ocupacion_pasajero_id.value, comanda: campos.ocupacion_comanda.value,
                     pension: campos.ocupacion_pension.value, celiaco: campos.ocupacion_celiaco.checked ? '1' : '0',
-                    vegano: campos.ocupacion_vegano.checked ? '1' : '0',
+                    vegetariano: campos.ocupacion_vegetariano.checked ? '1' : '0',
+                    diabetico: campos.ocupacion_diabetico.checked ? '1' : '0',
                 },
             });
         },
@@ -88,7 +91,8 @@ test('guarda y recupera habitación, fechas, filtros y pasajeros al regresar de 
     campos.ocupacion_pasajero_id.value = '';
     campos.ocupacion_comanda.value = '';
     campos.ocupacion_pension.value = '';
-    campos.ocupacion_vegano.checked = false;
+    campos.ocupacion_vegetariano.checked = false;
+    campos.ocupacion_diabetico.checked = false;
     campos.ocupacion_cochera.checked = false;
     campos.estado.value = 'Todas';
     contexto.restaurarModalTrasEditarPasajero();
@@ -101,12 +105,14 @@ test('guarda y recupera habitación, fechas, filtros y pasajeros al regresar de 
     assert.equal(campos.ocupacion_pasajero_id.value, '2');
     assert.equal(campos.ocupacion_comanda.value, 'NO');
     assert.equal(campos.ocupacion_pension.value, 'Media');
-    assert.equal(campos.ocupacion_vegano.checked, true);
+    assert.equal(campos.ocupacion_vegetariano.checked, true);
+    assert.equal(campos.ocupacion_diabetico.checked, true);
     assert.equal(campos.ocupacion_cochera.checked, true);
     assert.equal(campos.pasajerosModalBody.rows[0].dataset.pasajeroId, '1');
     assert.equal(campos.pasajerosModalBody.rows[0].dataset.comanda, 'SI');
     assert.equal(campos.pasajerosModalBody.rows[0].dataset.pension, 'Completa');
     assert.equal(campos.pasajerosModalBody.rows[0].dataset.celiaco, '1');
+    assert.equal(campos.pasajerosModalBody.rows[0].dataset.diabetico, '1');
     assert.equal(contexto.calendario.fecha, '2026-12-21');
     assert.equal(almacenamiento.size, 0);
     assert.equal(historial[0], 'http://localhost/admin/calendarios/calendario');

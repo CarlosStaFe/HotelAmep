@@ -45,7 +45,8 @@
                                 <th style="width: 40px;">Comanda</th>
                                 <th style="width: 40px;">Pensión</th>
                                 <th style="width: 40px;">Celíaco</th>
-                                <th style="width: 40px;">Vegano</th>
+                                <th style="width: 40px;">Vegetariano</th>
+                                <th style="width: 40px;">Diabético</th>
                                 <th style="width: 40px;">Estado</th>
                                 <th style="width: 40px;">Acciones</th>
                             </tr>
@@ -67,7 +68,8 @@
                                     </td>
                                     <td>{{ $asignada->pension ?? 'Sin especificar' }}</td>
                                     <td style="text-align: center;">@if ($asignada->celiaco)<span class="badge badge-success">SI</span>@else No @endif</td>
-                                    <td style="text-align: center;">@if ($asignada->vegano)<span class="badge badge-success">SI</span>@else No @endif</td>
+                                    <td style="text-align: center;">@if ($asignada->vegetariano)<span class="badge badge-success">SI</span>@else No @endif</td>
+                                    <td style="text-align: center;">@if ($asignada->diabetico)<span class="badge badge-success">SI</span>@else No @endif</td>
                                     <td style="text-align: left;">
                                         @include('admin.calendarios._estado', ['estado' => $asignada->estado])
                                     </td>
@@ -111,38 +113,81 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="row">
-                            <div class="form-group col-md-6">
-                                <label for="asignar_pasajero">Pasajero <b style="color: red;">(*)</b></label>
-                                <select class="form-control" id="asignar_pasajero" onchange="seleccionarComandaAsignacion()">
-                                    <option value="">Seleccione un pasajero</option>
+                        <input type="hidden" id="asignar_pasajero" name="seleccion_actual">
+                        <div class="row align-items-center mb-2">
+                            <div class="col-12 col-sm-7 mb-2 d-flex align-items-center">
+                                <label for="buscarPasajerosAsignacion" class="mb-0 mr-2">Buscar:</label>
+                                <input type="search" id="buscarPasajerosAsignacion" class="form-control form-control-sm" placeholder="Apellido, nombre o documento">
+                            </div>
+                            <div class="col-12 col-sm-5 mb-2 d-flex align-items-center">
+                                <label for="asignar_pension" class="mb-0 mr-2 text-nowrap flex-shrink-0">Pensión: <b style="color: red;">(*)</b></label>
+                                <select id="asignar_pension" name="pension_actual" class="form-control form-control-sm" style="min-width: 0;" aria-required="true">
+                                    <option value="">Seleccione</option>
+                                    @foreach (['Completa', 'Media', 'Desayuno', 'Sin pensión'] as $pension)
+                                        <option value="{{ $pension }}" @selected(old('pension_actual') === $pension)>{{ $pension }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row align-items-center mb-2">
+                            @foreach (['celiaco' => 'Celíaco', 'vegetariano' => 'Vegetariano', 'diabetico' => 'Diabético'] as $campo => $etiqueta)
+                                <div class="col-auto mb-2 form-check ml-3">
+                                    <input type="checkbox" class="form-check-input" id="asignar_{{ $campo }}" name="{{ $campo }}_actual" value="1" @checked(old($campo.'_actual'))>
+                                    <label class="form-check-label" for="asignar_{{ $campo }}">{{ $etiqueta }}</label>
+                                </div>
+                            @endforeach
+                            <div class="col-auto mb-2 d-flex align-items-center">
+                                <label for="asignar_comanda" class="mb-0 mr-2 text-nowrap">Comanda <b style="color: red;">(*)</b></label>
+                                <select class="form-control form-control-sm" id="asignar_comanda" name="comanda_actual">
+                                    <option value="">Elija</option>
+                                    <option value="SI" @selected(old('comanda_actual') === 'SI')>SI</option>
+                                    <option value="NO" @selected(old('comanda_actual') === 'NO')>NO</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table id="tablaPasajerosAsignacion" class="table table-sm table-bordered table-hover">
+                                <thead><tr style="background-color: #007bff; color: white; text-align: center;"><th>Apellido y nombre</th><th>Documento</th><th>Acción</th></tr></thead>
+                                <tbody hidden>
                                     @foreach ($pasajeros as $pasajero)
                                         @php
                                             $nacimiento = $pasajero->fechaNacimiento ? \Carbon\Carbon::parse($pasajero->fechaNacimiento)->startOfDay() : null;
                                             $edad = $nacimiento && !$nacimiento->isFuture() ? (int) floor($nacimiento->diffInYears(today())) : null;
                                         @endphp
-                                        <option value="{{ $pasajero->id }}" data-comanda="{{ $pasajero->usaComanda ? 'SI' : 'NO' }}" data-cuenta-pax="{{ is_numeric($edad) && $edad < 5 ? '0' : '1' }}" {{ is_numeric($edad) && $edad < 5 ? 'style=color:red' : '' }}>
-                                            {{ $pasajero->apelyNombre }} - {{ $pasajero->documento }} - Edad: {{ $edad ?? 'N/D' }}
-                                        </option>
+                                        <tr>
+                                            <td>
+                                                <label for="asignarSeleccion{{ $pasajero->id }}" class="mb-0 {{ $edad !== null && $edad < 5 ? 'text-danger' : '' }}">
+                                                    <input type="radio" id="asignarSeleccion{{ $pasajero->id }}" name="seleccion_pasajero" value="{{ $pasajero->id }}"
+                                                        aria-label="Seleccionar {{ $pasajero->apelyNombre }}, documento {{ $pasajero->documento }}"
+                                                        data-nombre="{{ $pasajero->apelyNombre }} - {{ $pasajero->documento }} - Edad: {{ $edad ?? 'N/D' }}"
+                                                        data-comanda="{{ $pasajero->usaComanda ? 'SI' : 'NO' }}" data-cuenta-pax="{{ $edad !== null && $edad < 5 ? '0' : '1' }}"
+                                                        onchange="seleccionarPasajeroAsignacion(this.value)">
+                                                    {{ $pasajero->apelyNombre }} <small>(Edad: {{ $edad ?? 'N/D' }})</small>
+                                                </label>
+                                            </td>
+                                            <td>{{ $pasajero->documento }}</td>
+                                            <td class="text-center">
+                                                @if (auth()->user()->canAccessMenu('pasajeros.index'))
+                                                    <a href="{{ route('pasajeros.edit', ['id' => $pasajero->id, 'origen' => 'asignadas']) }}" class="btn btn-success btn-sm"
+                                                        onclick="return guardarAsignacionParaEditar()" aria-label="Editar {{ $pasajero->apelyNombre }}, documento {{ $pasajero->documento }}">Editar</a>
+                                                @else
+                                                    -
+                                                @endif
+                                            </td>
+                                        </tr>
                                     @endforeach
-                                </select>
-                            </div>
-                            <div class="form-group col-md-3">
-                                <label for="asignar_comanda">Comanda <b style="color: red;">(*)</b></label>
-                                <select class="form-control" id="asignar_comanda">
-                                    <option value="">Elija</option>
-                                    <option value="SI">SI</option>
-                                    <option value="NO">NO</option>
-                                </select>
-                            </div>
-                            <div class="form-group col-md-3 d-flex align-items-end">
-                                <button type="button" class="btn btn-primary" onclick="cargarPasajeroAsignacion()">Cargar</button>
-                            </div>
+                                </tbody>
+                            </table>
+                        </div>
+                        <small id="asignarSeleccionado" class="form-text text-muted" aria-live="polite">Ningún pasajero seleccionado.</small>
+                        <small id="tablaPasajerosAsignacionMensaje" class="form-text text-warning" role="status"></small>
+                        <div class="form-group mt-2">
+                            <button type="button" class="btn btn-primary" onclick="cargarPasajeroAsignacion()">Cargar</button>
                         </div>
                         <div id="asignarMensaje" class="text-danger mb-2" role="alert"></div>
                         <div class="table-responsive">
                             <table class="table table-sm">
-                                <thead><tr><th>Pasajero</th><th>Comanda</th><th></th></tr></thead>
+                                <thead><tr style="background-color: #007bff; color: white; text-align: center;"><th>Pasajero</th><th>Comanda</th><th>Pensión y alimentación</th><th></th></tr></thead>
                                 <tbody id="asignarPasajeros"></tbody>
                             </table>
                         </div>
@@ -275,11 +320,28 @@
         });
     </script>
     <script>
-        function seleccionarComandaAsignacion() {
-            const select = document.getElementById('asignar_pasajero');
-            document.getElementById('asignar_comanda').value = select.value
-                ? select.options[select.selectedIndex].dataset.comanda
-                : '';
+        const pasajerosDisponiblesAsignacion = new Map();
+        @include('admin.calendarios._busqueda_pasajeros')
+
+        function seleccionarPasajeroAsignacion(id) {
+            const pasajero = document.getElementById('asignar_pasajero');
+            const seleccionado = pasajerosDisponiblesAsignacion.get(String(id));
+            for (const radio of pasajerosDisponiblesAsignacion.values()) radio.checked = radio === seleccionado;
+            pasajero.value = seleccionado ? seleccionado.value : '';
+            pasajero.dataset.nombre = seleccionado ? seleccionado.dataset.nombre : '';
+            pasajero.dataset.cuentaPax = seleccionado ? seleccionado.dataset.cuentaPax : '';
+            document.getElementById('asignarSeleccionado').textContent = seleccionado
+                ? `Seleccionado: ${seleccionado.dataset.nombre}` : 'Ningún pasajero seleccionado.';
+            document.getElementById('asignar_comanda').value = seleccionado ? seleccionado.dataset.comanda : '';
+            return Boolean(seleccionado);
+        }
+
+        function establecerPreferenciasAsignacion(preferencias) {
+            document.getElementById('asignar_pension').value = preferencias.pension || '';
+            for (const campo of ['celiaco', 'vegetariano', 'diabetico']) {
+                document.getElementById(`asignar_${campo}`).checked =
+                    String(preferencias[campo]) === '1' || preferencias[campo] === true;
+            }
         }
 
         function datosReservaAsignacion() {
@@ -313,6 +375,7 @@
             const reserva = document.getElementById('asignar_reserva');
             const pasajero = document.getElementById('asignar_pasajero');
             const comanda = document.getElementById('asignar_comanda');
+            const pension = document.getElementById('asignar_pension');
             const cuerpo = document.getElementById('asignarPasajeros');
             const mensaje = document.getElementById('asignarMensaje');
             mensaje.textContent = '';
@@ -331,7 +394,12 @@
                 return;
             }
 
-            const cuentaPax = pasajero.options[pasajero.selectedIndex].dataset.cuentaPax !== '0';
+            if (!restaurar && !pension.value) {
+                mensaje.textContent = 'Seleccione una pensión para el pasajero.';
+                pension.focus();
+                return;
+            }
+            const cuentaPax = pasajero.dataset.cuentaPax !== '0';
             const datos = datosReservaAsignacion();
             if (!restaurar && !datos) {
                 mensaje.textContent = 'No se pudo determinar la cantidad de plazas de la habitación.';
@@ -345,8 +413,13 @@
             const fila = document.createElement('tr');
             fila.dataset.pasajeroId = pasajero.value;
             fila.dataset.cuentaPax = cuentaPax ? '1' : '0';
+            fila.dataset.comanda = comanda.value;
+            fila.dataset.pension = pension.value;
+            for (const campo of ['celiaco', 'vegetariano', 'diabetico']) {
+                fila.dataset[campo] = document.getElementById(`asignar_${campo}`).checked ? '1' : '0';
+            }
             const nombre = document.createElement('td');
-            nombre.textContent = pasajero.options[pasajero.selectedIndex].textContent.trim();
+            nombre.textContent = pasajero.dataset.nombre.trim();
             const etiquetaNombre = nombre.textContent;
             if (!cuentaPax) nombre.textContent += ' (menor de 5 años, no cuenta como pasajero)';
             const opcion = document.createElement('td');
@@ -358,6 +431,20 @@
                 input.value = valor;
                 opcion.appendChild(input);
             }
+            const preferencias = document.createElement('td');
+            preferencias.textContent = [
+                fila.dataset.pension || 'Sin pensión indicada',
+                ...(fila.dataset.celiaco === '1' ? ['Celíaco'] : []),
+                ...(fila.dataset.vegetariano === '1' ? ['Vegetariano'] : []),
+                ...(fila.dataset.diabetico === '1' ? ['Diabético'] : []),
+            ].join(' · ');
+            for (const campo of ['pension', 'celiaco', 'vegetariano', 'diabetico']) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = `pasajeros[p${pasajero.value}][${campo}]`;
+                input.value = fila.dataset[campo];
+                preferencias.appendChild(input);
+            }
             const acciones = document.createElement('td');
             const quitar = document.createElement('button');
             quitar.type = 'button';
@@ -368,8 +455,10 @@
             acciones.appendChild(quitar);
             fila.appendChild(nombre);
             fila.appendChild(opcion);
+            fila.appendChild(preferencias);
             fila.appendChild(acciones);
             cuerpo.appendChild(fila);
+            establecerPreferenciasAsignacion({});
         }
 
         function validarAsignacion() {
@@ -381,6 +470,10 @@
             }
             if (document.getElementById('asignarPasajeros').rows.length === 0) {
                 mensaje.textContent = 'Asigne al menos un pasajero.';
+                return false;
+            }
+            if (Array.from(document.getElementById('asignarPasajeros').rows).some(fila => !fila.dataset.pension)) {
+                mensaje.textContent = 'Cada pasajero debe tener una pensión. Quite y vuelva a cargar los pasajeros sin pensión.';
                 return false;
             }
             const datos = datosReservaAsignacion();
@@ -395,23 +488,123 @@
         function limpiarFormularioAsignacion() {
             document.getElementById('asignarPasajeros').replaceChildren();
             document.getElementById('asignarMensaje').textContent = '';
-            ['asignar_reserva', 'asignar_pasajero', 'asignar_comanda'].forEach(id => {
+            ['asignar_reserva', 'asignar_comanda', 'buscarPasajerosAsignacion'].forEach(id => {
                 document.getElementById(id).value = '';
             });
+            seleccionarPasajeroAsignacion('');
+            establecerPreferenciasAsignacion({});
             document.getElementById('asignar_reserva').dataset.anterior = '';
             document.querySelectorAll('#asignarModal .alert-danger').forEach(alerta => alerta.remove());
         }
 
+        function guardarAsignacionParaEditar() {
+            const valor = id => document.getElementById(id).value;
+            const borrador = {
+                reserva: valor('asignar_reserva'),
+                seleccionado: valor('asignar_pasajero'),
+                comanda: valor('asignar_comanda'),
+                pension: valor('asignar_pension'),
+                celiaco: document.getElementById('asignar_celiaco').checked,
+                vegetariano: document.getElementById('asignar_vegetariano').checked,
+                diabetico: document.getElementById('asignar_diabetico').checked,
+                asignaciones: Array.from(document.getElementById('asignarPasajeros').rows)
+                    .map(fila => ({
+                        id: fila.dataset.pasajeroId, comanda: fila.dataset.comanda, pension: fila.dataset.pension,
+                        celiaco: fila.dataset.celiaco, vegetariano: fila.dataset.vegetariano, diabetico: fila.dataset.diabetico,
+                    })),
+            };
+            try {
+                sessionStorage.setItem('asignacionPendiente', JSON.stringify(borrador));
+                return true;
+            } catch (error) {
+                console.error('No se pudo guardar la asignación temporal:', error);
+                document.getElementById('asignarMensaje').textContent =
+                    'No se pudo conservar la asignación. No se abrió la edición del pasajero.';
+                return false;
+            }
+        }
+
+        function restaurarAsignacionTrasEditar() {
+            let borrador;
+            try {
+                borrador = JSON.parse(sessionStorage.getItem('asignacionPendiente'));
+            } catch (error) {
+                console.error('No se pudo recuperar la asignación temporal:', error);
+            }
+            $('#asignarModal').modal('show');
+            if (!borrador || !Array.isArray(borrador.asignaciones)) {
+                document.getElementById('asignarMensaje').textContent = 'No se pudo recuperar la asignación temporal.';
+                return;
+            }
+            const reserva = document.getElementById('asignar_reserva');
+            reserva.value = borrador.reserva;
+            reserva.dataset.anterior = reserva.value;
+            let noRecuperados = Boolean(borrador.reserva && reserva.value !== borrador.reserva);
+            for (const asignacion of borrador.asignaciones) {
+                const cantidadAnterior = document.getElementById('asignarPasajeros').rows.length;
+                if (seleccionarPasajeroAsignacion(asignacion.id)) {
+                    document.getElementById('asignar_comanda').value = asignacion.comanda;
+                    establecerPreferenciasAsignacion(asignacion);
+                    cargarPasajeroAsignacion(true);
+                }
+                if (document.getElementById('asignarPasajeros').rows.length === cantidadAnterior) noRecuperados = true;
+            }
+            if (borrador.seleccionado && !seleccionarPasajeroAsignacion(borrador.seleccionado)) noRecuperados = true;
+            if (!borrador.seleccionado) seleccionarPasajeroAsignacion('');
+            document.getElementById('asignar_comanda').value = borrador.comanda;
+            establecerPreferenciasAsignacion(borrador);
+            if (noRecuperados) {
+                document.getElementById('asignarMensaje').textContent =
+                    'No se pudieron recuperar todos los datos. Revise la reserva y los pasajeros antes de asignar.';
+                return;
+            }
+            try {
+                sessionStorage.removeItem('asignacionPendiente');
+            } catch (error) {
+                console.error('No se pudo eliminar la asignación temporal:', error);
+                document.getElementById('asignarMensaje').textContent = 'No se pudo eliminar la copia temporal de la asignación.';
+                return;
+            }
+            const url = new URL(window.location.href);
+            url.searchParams.delete('volver_modal');
+            window.history.replaceState(null, '', url);
+        }
+
         $(function() {
+            document.querySelectorAll('#tablaPasajerosAsignacion input[name="seleccion_pasajero"]').forEach(radio => {
+                pasajerosDisponiblesAsignacion.set(radio.value, radio);
+            });
+            iniciarBusquedaPasajeros('buscarPasajerosAsignacion', 'tablaPasajerosAsignacion', 'tablaPasajerosAsignacionMensaje', 'asignarModal');
             $('#asignarModal').on('hidden.bs.modal', limpiarFormularioAsignacion);
             @if ($errors->any() && old('formulario') === 'asignacion')
+                const comandaActual = document.getElementById('asignar_comanda').value;
+                const preferenciasActuales = {
+                    pension: document.getElementById('asignar_pension').value,
+                    celiaco: document.getElementById('asignar_celiaco').checked,
+                    vegetariano: document.getElementById('asignar_vegetariano').checked,
+                    diabetico: document.getElementById('asignar_diabetico').checked,
+                };
+                let noRecuperados = false;
                 Object.values(@json(old('pasajeros', []))).forEach(asignacion => {
-                    if (!asignacion || typeof asignacion !== 'object') return;
-                    document.getElementById('asignar_pasajero').value = asignacion.id;
+                    const cantidadAnterior = document.getElementById('asignarPasajeros').rows.length;
+                    if (!asignacion || typeof asignacion !== 'object' || !seleccionarPasajeroAsignacion(asignacion.id)) {
+                        noRecuperados = true;
+                        return;
+                    }
                     document.getElementById('asignar_comanda').value = asignacion.comanda;
+                    establecerPreferenciasAsignacion(asignacion);
                     cargarPasajeroAsignacion(true);
+                    if (document.getElementById('asignarPasajeros').rows.length === cantidadAnterior) noRecuperados = true;
                 });
+                const seleccionadoActual = @json(old('seleccion_actual', ''));
+                if (seleccionadoActual && !seleccionarPasajeroAsignacion(seleccionadoActual)) noRecuperados = true;
+                if (!seleccionadoActual) seleccionarPasajeroAsignacion('');
+                document.getElementById('asignar_comanda').value = comandaActual;
+                establecerPreferenciasAsignacion(preferenciasActuales);
+                if (noRecuperados) document.getElementById('asignarMensaje').textContent = 'No se pudieron recuperar todos los pasajeros. Revise la lista antes de asignar.';
                 $('#asignarModal').modal('show');
+            @elseif (request()->query('volver_modal') === '1')
+                restaurarAsignacionTrasEditar();
             @endif
         });
     </script>

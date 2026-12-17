@@ -81,4 +81,48 @@ class CopiaSeguridadTest extends TestCase
             ->assertRedirect(route('copias.restaurar'))
             ->assertSessionHas('success', 'Copia de seguridad restaurada correctamente.');
     }
+
+    public function test_restaura_la_configuracion_de_mysql_si_falla_la_copia_con_fechas_cero(): void
+    {
+        Role::findOrCreate('Administrador', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('Administrador');
+        $sql = "DROP TABLE IF EXISTS `user_menu_access`;\nCREATE TABLE `user_menu_access` (user_id INTEGER, menu_key TEXT);";
+        $archivo = UploadedFile::fake()->createWithContent('copia.sql', $sql);
+        $modoOriginal = 'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION';
+        $modoTemporal = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION';
+
+        $modo = \Mockery::mock(\PDOStatement::class);
+        $modo->shouldReceive('fetchColumn')->once()->andReturn($modoOriginal);
+        $claves = \Mockery::mock(\PDOStatement::class);
+        $claves->shouldReceive('fetchColumn')->once()->andReturn(1);
+        $pdo = \Mockery::mock(\PDO::class);
+        $pdo->shouldReceive('query')->once()->with('SELECT @@SESSION.sql_mode')->andReturn($modo);
+        $pdo->shouldReceive('query')->once()->with('SELECT @@SESSION.FOREIGN_KEY_CHECKS')->andReturn($claves);
+        $pdo->shouldReceive('quote')->once()->with($modoTemporal)->andReturn("'$modoTemporal'");
+        $pdo->shouldReceive('quote')->once()->with($modoOriginal)->andReturn("'$modoOriginal'");
+        $pdo->shouldReceive('exec')->once()->with("SET SESSION sql_mode = '$modoTemporal'")->ordered()->andReturn(0);
+        $pdo->shouldReceive('exec')->once()->with($sql)->ordered()->andReturnUsing(function () {
+            $this->assertSame('0', ini_get('max_execution_time'));
+            throw new \PDOException('Error de prueba');
+        });
+        $pdo->shouldReceive('exec')->once()->with("SET SESSION sql_mode = '$modoOriginal'")->ordered()->andReturn(0);
+        $pdo->shouldReceive('exec')->once()->with('SET SESSION FOREIGN_KEY_CHECKS = 1')->ordered()->andReturn(0);
+        $conexion = \Mockery::mock(\Illuminate\Database\Connection::class);
+        $conexion->shouldReceive('getPdo')->once()->andReturn($pdo);
+        $conexion->shouldReceive('getDriverName')->once()->andReturn('mysql');
+        DB::shouldReceive('connection')->once()->andReturn($conexion);
+
+        $limiteOriginal = ini_get('max_execution_time');
+        set_time_limit(300);
+        try {
+            $this->actingAs($admin)->from(route('copias.restaurar'))
+                ->post(route('copias.restaurar.post'), ['archivo' => $archivo])
+                ->assertRedirect(route('copias.restaurar'))
+                ->assertSessionHas('error', 'No se pudo restaurar la copia; la base de datos puede haber quedado parcialmente restaurada: Error de prueba');
+            $this->assertSame('300', ini_get('max_execution_time'));
+        } finally {
+            set_time_limit((int) $limiteOriginal);
+        }
+    }
 }

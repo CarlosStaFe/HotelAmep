@@ -66,7 +66,7 @@ test('Limpiar restablece los filtros, el calendario y las habitaciones del modal
 
 test('Buscar mantiene todos los estados y pinta de blanco los distintos del elegido', () => {
     const inicioUtilidades = vista.indexOf('        const normalizar =');
-    const finUtilidades = vista.indexOf('        function agregarPasajeroModal()', inicioUtilidades);
+    const finUtilidades = vista.indexOf('        function agregarPasajeroModal(', inicioUtilidades);
     const inicioBuscar = vista.indexOf('        function filtrarCalendario() {');
     const finBuscar = vista.indexOf('    </script>', inicioBuscar);
     assert.ok(inicioUtilidades !== -1 && finUtilidades !== -1 && inicioBuscar !== -1 && finBuscar !== -1);

@@ -169,7 +169,7 @@ class PasajeroController extends Controller
             'cod_postal_id' => 'nullable|exists:localidades,id',
             'email' => 'nullable|email|max:100',
             'usaComanda' => 'required|boolean',
-            'origen' => 'nullable|in:calendario',
+            'origen' => 'nullable|in:calendario,asignadas',
         ]);
 
         $pasajero->update([
@@ -185,10 +185,12 @@ class PasajeroController extends Controller
             'fecha_actualizacion' => now(),
         ]);
 
-        return redirect()->route(
-            ($validated['origen'] ?? null) === 'calendario' ? 'calendarios.calendario' : 'pasajeros.index',
-            ($validated['origen'] ?? null) === 'calendario' ? ['volver_modal' => '1'] : []
-        )
+        $ruta = match ($validated['origen'] ?? null) {
+            'calendario' => 'calendarios.calendario',
+            'asignadas' => 'calendarios.asignadas',
+            default => 'pasajeros.index',
+        };
+        return redirect()->route($ruta, $ruta === 'pasajeros.index' ? [] : ['volver_modal' => '1'])
             ->with('mensaje', 'Pasajero actualizado correctamente.')
             ->with('icono', 'success')
             ->with('showConfirmButton', false)

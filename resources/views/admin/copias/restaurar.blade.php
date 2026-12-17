@@ -25,6 +25,7 @@
 
             <div class="alert alert-warning">
                 <b>Atención:</b> restaurar reemplaza los datos actuales de la base de datos por los de la copia elegida.
+                La operación puede tardar varios minutos; mantenga la página abierta y no vuelva a enviar el formulario.
             </div>
 
             <div class="card card-outline card-primary">
