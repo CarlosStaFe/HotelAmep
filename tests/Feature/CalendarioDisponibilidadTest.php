@@ -68,6 +68,31 @@ class CalendarioDisponibilidadTest extends TestCase
         ]);
     }
 
+    public function test_genera_disponibilidad_a_partir_del_17_de_enero_de_2027(): void
+    {
+        $usuario = User::factory()->create();
+        $habitacion = DB::table('habitaciones')->insertGetId([
+            'numero' => '95', 'tipo' => 'Habitación', 'estado' => 'Disponible',
+            'plazas' => 2, 'matri' => 1, 'simple' => 0, 'venta' => true,
+        ]);
+
+        $this->actingAs($usuario)->post(route('calendarios.store'), [
+            'habitacion_id' => $habitacion,
+            'estado' => 'Disponible',
+            'fecha_inicio' => '2027-01-17',
+            'fecha_fin' => '2027-01-19',
+        ])->assertRedirect(route('calendarios.disponibilidad'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('calendarios', 3);
+        foreach (['17', '18', '19'] as $dia) {
+            $this->assertDatabaseHas('calendarios', [
+                'habitacion_id' => $habitacion,
+                'start' => "2027-01-{$dia} 00:00:00",
+                'estado' => 'Disponible',
+            ]);
+        }
+    }
+
     public function test_no_disponible_requires_a_description_and_saves_it_for_each_day(): void
     {
         $user = User::factory()->create();

@@ -29,7 +29,7 @@
                     <div class="col-md-2 ml-1">
                         <label for="fecha_inicio">CHECK-IN <b style="color: red;">(*)</b></label>
                         <input type="date" name="fecha_inicio" id="fecha_inicio" class="form-control" 
-                               value="{{ today()->subDays(2)->toDateString() }}" min="{{ today()->subDays(2)->toDateString() }}" required>
+                               value="{{ today()->subDays(2)->toDateString() }}" required>
                         @error('fecha_inicio')
                             <small style="color: red">{{ $message }}</small>
                         @enderror
@@ -37,7 +37,7 @@
                     <div class="col-md-2 ml-1">
                         <label for="fecha_fin">CHECK-OUT <b style="color: red;">(*)</b></label>
                         <input type="date" name="fecha_fin" id="fecha_fin" class="form-control" 
-                               value="{{ date('Y-m-d', strtotime('+30 days')) }}" min="{{ today()->subDays(2)->toDateString() }}" required>
+                               value="{{ date('Y-m-d', strtotime('+30 days')) }}" required>
                         @error('fecha_fin')
                             <small style="color: red">{{ $message }}</small>
                         @enderror

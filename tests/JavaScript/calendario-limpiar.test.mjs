@@ -147,7 +147,15 @@ test('Buscar mantiene todos los estados y pinta de blanco los distintos del eleg
     assert.equal(fuentes[0].items.length, 3);
     assert.equal(fuentes[0].items[1].color, '#00AA00');
 
-    campos.fecha_fin.value = '2026-11-01';
+    eventos.push({ id: 5, habitacion_id: 1, habitacion: { plazas: 2 }, start: '2000-01-10', end: '2000-01-10', estado: 'Reservada', color: '#AAAA00' });
+    campos.fecha_inicio.value = '2000-01-01';
+    campos.fecha_fin.value = '2000-01-31';
+    contexto.filtrarCalendario();
+    assert.equal(fuentes[0].items.length, 1);
+    assert.equal(fuentes[0].items[0].id, 5);
+    assert.equal(calendario.fecha, '2000-01-01');
+
+    campos.fecha_fin.value = '1999-12-31';
     contexto.filtrarCalendario();
     assert.match(mensaje.textContent, /rango de fechas válido/);
 });

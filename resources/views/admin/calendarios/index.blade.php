@@ -57,7 +57,7 @@
                                     <td>{{ $reserva->detalle ?? 'N/A' }}</td>
                                     <td class="text-center">
                                         @if ($reserva->cochera)
-                                            <i class="bi bi-car-front text-danger" role="img" aria-label="Tiene cochera" title="Tiene cochera"></i>
+                                            <i class="bi bi-car-front text-success" role="img" aria-label="Tiene cochera" title="Tiene cochera"></i>
                                         @else
                                             No
                                         @endif

@@ -34,19 +34,20 @@
                 <div class="card-header">
                     <h3 class="card-title"><b>Compras registradas</b></h3>
 
-                    @if (auth()->user()->canAccessMenu('compras.create'))
                     <div class="card-tools">
+                        <button type="button" class="btn btn-danger mr-2" data-toggle="modal"
+                            data-target="#listarComprasModal">Listar Compras</button>
+                        @if (auth()->user()->canAccessMenu('compras.create'))
                         <a href="{{ route('compras.create') }}" class="btn btn-primary"
                             aria-label="Crear Nuevo">Crear Nuevo</a>
+                        @endif
                     </div>
-                    @endif
                 </div>
 
                 <div class="card-body" style="box-sizing: border-box; display: block;">
                     <table id="example1" class="table table-sm table-bordered table-hover table-striped">
                         <thead>
                             <tr style="background-color: #007bff; color: white; text-align: center;">
-                                <th style="width: 30px;">Nro.</th>
                                 <th style="width: 30px;">Fecha</th>
                                 <th style="width: 200px;">Nombre</th>
                                 <th style="width: 200px;">Razón Social</th>
@@ -70,11 +71,10 @@
                                         ? (int) $vencimiento->diffInDays($hoy)
                                         : 0;
                                 @endphp
-                                <tr @class([
+                                <tr data-fecha="{{ $fechaCompra->format('Y-m-d') }}" data-estado="{{ $compra->estado }}" @class([
                                     'table-danger' => $atraso > 0,
                                     'table-success' => in_array($compra->estado, ['Pagada', 'Contado'], true),
                                 ])>
-                                    <td style="text-align: right;">{{ $compra->id }}</td>
                                     <td style="text-align: right;" data-order="{{ $fechaCompra->format('Y-m-d') }}">{{ $fechaCompra->format('d/m/Y') }}</td>
                                     <td>{{ $compra->proveedor_nombre ?? 'N/A' }}</td>
                                     <td>{{ $compra->proveedor_razon_social ?? 'N/A' }}</td>
@@ -110,6 +110,43 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="listarComprasModal" tabindex="-1" role="dialog" aria-labelledby="listarComprasTitulo" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <form id="formListarCompras">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="listarComprasTitulo">Listar compras en PDF</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="comprasPdfMensaje" class="alert alert-warning" role="alert" hidden></div>
+                        <div class="form-group">
+                            <label for="comprasFechaDesde">Fecha de compra desde</label>
+                            <input type="date" id="comprasFechaDesde" class="form-control" value="{{ today()->startOfMonth()->toDateString() }}" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="comprasFechaHasta">Fecha de compra hasta</label>
+                            <input type="date" id="comprasFechaHasta" class="form-control" value="{{ today()->toDateString() }}" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="comprasEstadoPdf">Estado</label>
+                            <select id="comprasEstadoPdf" class="form-control" required>
+                                <option value="Todas">Todas</option>
+                                <option value="Pendiente">Pendiente</option>
+                                <option value="Contado">Contado</option>
+                                <option value="Pagada">Pagada</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary" id="generarComprasPdf" data-logo-url="{{ asset('assets/img/pinarverde.png') }}">Generar PDF</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -213,6 +250,97 @@
 
 @section('js')
     <script>
+        async function generarPdfCompras(tabla) {
+            const mensaje = document.getElementById('comprasPdfMensaje');
+            const desde = document.getElementById('comprasFechaDesde').value;
+            const hasta = document.getElementById('comprasFechaHasta').value;
+            const estado = document.getElementById('comprasEstadoPdf').value;
+            mensaje.hidden = true;
+            mensaje.textContent = '';
+
+            if (!desde || !hasta || desde > hasta) {
+                mensaje.textContent = 'Seleccione un rango de fechas válido.';
+                mensaje.hidden = false;
+                return;
+            }
+            if (!['Todas', 'Pendiente', 'Contado', 'Pagada'].includes(estado)) {
+                mensaje.textContent = 'Seleccione un estado válido.';
+                mensaje.hidden = false;
+                return;
+            }
+            if (typeof pdfMake === 'undefined' || typeof pdfMake.createPdf !== 'function') {
+                mensaje.textContent = 'No se pudo cargar la herramienta para generar el PDF.';
+                mensaje.hidden = false;
+                return;
+            }
+
+            const filas = tabla.rows({ search: 'none', order: 'applied' }).nodes().toArray()
+                .filter(fila => fila.dataset.fecha >= desde && fila.dataset.fecha <= hasta
+                    && (estado === 'Todas' || fila.dataset.estado === estado));
+            if (!filas.length) {
+                mensaje.textContent = 'No hay compras para los filtros seleccionados.';
+                mensaje.hidden = false;
+                return;
+            }
+
+            const encabezados = ['Fecha', 'Nombre', 'Razón Social', 'Tipo', 'Prefijo', 'Subfijo',
+                'Total', 'Estado', 'Días', 'Atraso', 'Modificado'];
+            const columnasDerecha = new Set([4, 5, 6]);
+            const cuerpo = [
+                encabezados.map((text, columna) => ({
+                    text, bold: true, fillColor: '#eeeeee',
+                    ...(columnasDerecha.has(columna) ? { alignment: 'right' } : {}),
+                    ...([8, 9].includes(columna) ? { alignment: 'center' } : {}),
+                })),
+                ...filas.map(fila => Array.from(fila.cells).slice(0, 11).map((celda, columna) => {
+                    const text = celda.textContent.trim();
+                    if (columna === 8) return { text, alignment: 'center' };
+                    if (columna === 9) return { text: Number(text) > 0 ? text : '', alignment: 'center' };
+                    return columnasDerecha.has(columna) ? { text, alignment: 'right' } : text;
+                })),
+            ];
+            const boton = document.getElementById('generarComprasPdf');
+            boton.disabled = true;
+            let logo;
+            try {
+                const respuesta = await fetch(boton.dataset.logoUrl);
+                if (!respuesta.ok) throw new Error(`Error HTTP ${respuesta.status}`);
+                const imagen = await respuesta.blob();
+                logo = await new Promise((resolve, reject) => {
+                    const lector = new FileReader();
+                    lector.onload = () => resolve(lector.result);
+                    lector.onerror = () => reject(lector.error);
+                    lector.readAsDataURL(imagen);
+                });
+            } catch (error) {
+                console.error('No se pudo cargar el logo para el PDF:', error);
+                mensaje.textContent = 'No se pudo cargar el logo del hotel para generar el PDF.';
+                mensaje.hidden = false;
+                return;
+            } finally {
+                boton.disabled = false;
+            }
+            const fechaVisible = fecha => fecha.split('-').reverse().join('/');
+            pdfMake.createPdf({
+                pageSize: 'A4',
+                pageOrientation: 'landscape',
+                pageMargins: [20, 25, 20, 25],
+                content: [
+                    {
+                        columns: [
+                            { image: logo, width: 85 },
+                            { text: 'Hotel Pinar del Río', fontSize: 13, bold: true, margin: [10, 12, 0, 0] },
+                        ],
+                        margin: [0, 0, 0, 10],
+                    },
+                    { text: 'Listado de compras', fontSize: 14, bold: true, margin: [0, 0, 0, 5] },
+                    { text: `Desde ${fechaVisible(desde)} hasta ${fechaVisible(hasta)} - Estado: ${estado}`, margin: [0, 0, 0, 10] },
+                    { table: { headerRows: 1, widths: ['auto', '*', '*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], body: cuerpo } },
+                ],
+                defaultStyle: { fontSize: 7 },
+            }).download(`compras_${desde}_${hasta}.pdf`);
+        }
+
         $(function() {
             $('#pagoModal').on('show.bs.modal', function(event) {
                 if (!event.relatedTarget) return;
@@ -234,7 +362,7 @@
             @if ($compraConError)
                 $('#pagoModal').modal('show');
             @endif
-            $("#example1").DataTable({
+            const tablaCompras = $("#example1").DataTable({
                 "pageLength": 10,
                 "order": [[1, "desc"], [0, "desc"]],
                 "language": {
@@ -257,6 +385,10 @@
                 "responsive": true,
                 "lengthChange": true,
                 "autoWidth": false
+            });
+            document.getElementById('formListarCompras').addEventListener('submit', function(event) {
+                event.preventDefault();
+                generarPdfCompras(tablaCompras);
             });
         });
     </script>

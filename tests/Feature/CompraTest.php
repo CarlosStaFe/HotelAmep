@@ -119,6 +119,30 @@ class CompraTest extends TestCase
             ->assertSee('"order": [[1, "desc"], [0, "desc"]]', false);
     }
 
+    public function test_listado_permite_filtrar_compras_para_pdf_sin_permiso_de_creacion(): void
+    {
+        [$proveedor] = $this->datos();
+        $usuario = User::factory()->create();
+        DB::table('user_menu_access')->insert(['user_id' => $usuario->id, 'menu_key' => 'compras.index']);
+        DB::table('compras')->insert([
+            'proveedor_id' => $proveedor, 'fechaCpra' => '2026-11-19', 'tipoCpbte' => 'Factura A',
+            'prefijo' => 1, 'subfijo' => 23, 'dias' => 30, 'total' => 100,
+            'estado' => 'Pendiente', 'usuario_id' => $usuario->id,
+        ]);
+
+        $this->be($usuario)->get(route('compras.index'))
+            ->assertOk()
+            ->assertSee('data-target="#listarComprasModal"', false)
+            ->assertSee('id="comprasFechaDesde"', false)
+            ->assertSee('id="comprasFechaHasta"', false)
+            ->assertSee('data-fecha="2026-11-19" data-estado="Pendiente"', false)
+            ->assertSee('<option value="Todas">Todas</option>', false)
+            ->assertSee('<option value="Pendiente">Pendiente</option>', false)
+            ->assertSee('<option value="Contado">Contado</option>', false)
+            ->assertSee('<option value="Pagada">Pagada</option>', false)
+            ->assertDontSee('href="'.route('compras.create').'"', false);
+    }
+
     public function test_listado_muestra_un_guion_si_la_compra_no_tiene_fecha_de_modificacion(): void
     {
         [$proveedor] = $this->datos();

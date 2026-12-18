@@ -97,6 +97,8 @@
         const estado = document.getElementById('estado');
         const descripcion = document.getElementById('descripcion');
         const descripcionGrupo = document.getElementById('descripcion-grupo');
+        const fechaInicio = document.getElementById('fecha_inicio');
+        const fechaFin = document.getElementById('fecha_fin');
 
         function actualizarDescripcion() {
             const noDisponible = estado.value === 'No Disponible';
@@ -107,5 +109,11 @@
 
         estado.addEventListener('change', actualizarDescripcion);
         actualizarDescripcion();
+
+        fechaInicio.addEventListener('change', function () {
+            if (fechaInicio.value && fechaFin.value && fechaFin.value < fechaInicio.value) {
+                fechaFin.value = fechaInicio.value;
+            }
+        });
     </script>
 @stop

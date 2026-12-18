@@ -27,6 +27,8 @@
                 <div class="card-header">
                     <h3 class="card-title"><b>Habitaciones asignadas</b></h3>
                     <div class="card-tools">
+                        <button type="button" class="btn btn-danger mr-3" id="listarAsignadasPdf"
+                            data-toggle="modal" data-target="#listarAsignadasModal">Listar PDF</button>
                         <button type="button" class="btn btn-success mr-3" data-toggle="modal"
                             data-target="#asignarModal">Asignar</button>
                         <a href="{{ url('/admin/pasajeros/index') }}" class="btn btn-primary ml-3"
@@ -57,7 +59,7 @@
                                     $checkin = \Carbon\Carbon::parse($asignada->checkin);
                                     $checkout = \Carbon\Carbon::parse($asignada->checkout);
                                 @endphp
-                                <tr>
+                                <tr data-estado="{{ $asignada->estado }}" data-cochera="{{ $asignada->reserva ? ($asignada->reserva->cochera ? 'Sí' : 'No') : 'Sin datos' }}" data-habitacion-id="{{ $asignada->habitacion_id }}" data-reserva-id="{{ $asignada->reserva_id }}">
                                     <td data-order="{{ $checkin->format('Y-m-d') }}"><span class="fecha-checkin">{{ $checkin->format('d-m-Y') }}</span></td>
                                     <td data-order="{{ $checkout->format('Y-m-d') }}"><span class="fecha-checkout">{{ $checkout->format('d-m-Y') }}</span></td>
                                     <td><span class="numero-habitacion" data-habitacion-id="{{ $asignada->habitacion_id }}">{{ $asignada->habitacion->numero ?? 'N/A' }}</span></td>
@@ -80,6 +82,45 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="listarAsignadasModal" tabindex="-1" role="dialog" aria-labelledby="listarAsignadasTitulo" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <form id="formListarAsignadas">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="listarAsignadasTitulo">Listar habitaciones asignadas</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="asignadasPdfMensaje" class="alert alert-warning" role="alert" hidden></div>
+                        <div class="form-group">
+                            <label for="asignadasPdfCheckin">Check-in</label>
+                            <input type="date" id="asignadasPdfCheckin" class="form-control" value="{{ today()->toDateString() }}" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="asignadasPdfCheckout">Check-out</label>
+                            <input type="date" id="asignadasPdfCheckout" class="form-control" value="{{ today()->addDays(30)->toDateString() }}" required>
+                        </div>
+                        <fieldset class="form-group">
+                            <legend class="col-form-label pt-0">Estados</legend>
+                            @foreach (['Reservada', 'Confirmada', 'Ocupada', 'Liberada'] as $estado)
+                                <div class="form-check">
+                                    <input type="checkbox" class="form-check-input" id="pdfEstado{{ $estado }}" name="estados_pdf"
+                                        value="{{ $estado }}" @checked($estado !== 'Liberada')>
+                                    <label class="form-check-label" for="pdfEstado{{ $estado }}">{{ $estado }}</label>
+                                </div>
+                            @endforeach
+                        </fieldset>
+                        <small class="form-text text-muted">Incluye estadías que coincidan con el período y con la búsqueda actual del listado.</small>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary" id="generarAsignadasPdf" data-logo-url="{{ asset('assets/img/pinarverde.png') }}">Generar PDF</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -271,6 +312,103 @@
 
 @section('js')
     <script>
+        async function generarPdfAsignadas(tabla) {
+            const mensaje = document.getElementById('asignadasPdfMensaje');
+            const checkin = document.getElementById('asignadasPdfCheckin').value;
+            const checkout = document.getElementById('asignadasPdfCheckout').value;
+            const estados = new Set(Array.from(document.querySelectorAll('#listarAsignadasModal input[name="estados_pdf"]:checked'), campo => campo.value));
+            mensaje.hidden = true;
+            mensaje.textContent = '';
+            if (!checkin || !checkout || checkin > checkout) {
+                mensaje.textContent = 'Seleccione un rango de fechas válido.';
+                mensaje.hidden = false;
+                return;
+            }
+            if (!estados.size) {
+                mensaje.textContent = 'Seleccione al menos un estado.';
+                mensaje.hidden = false;
+                return;
+            }
+            if (typeof pdfMake === 'undefined' || typeof pdfMake.createPdf !== 'function') {
+                mensaje.textContent = 'No se pudo cargar la herramienta para generar el PDF.';
+                mensaje.hidden = false;
+                return;
+            }
+
+            const filas = tabla.rows({ search: 'applied', order: 'applied' }).nodes().toArray()
+                .filter(fila => estados.has(fila.dataset.estado)
+                    && fila.cells[0].dataset.order <= checkout && fila.cells[1].dataset.order >= checkin);
+            if (!filas.length) {
+                mensaje.textContent = 'No hay asignaciones para incluir en el PDF.';
+                mensaje.hidden = false;
+                return;
+            }
+
+            const encabezados = ['Check-in', 'Check-out', 'Nro.', 'Pasajero', 'Documento', 'Comanda',
+                'Pensión', 'Celíaco', 'Vegetariano', 'Diabético', 'Estado', 'Cochera'];
+            const columnasCentradas = new Set([2, 5, 7, 8, 9, 11]);
+            const grupos = new Map();
+            filas.forEach(fila => {
+                const datos = Array.from(fila.cells).slice(0, 11).map(celda => celda.textContent.trim());
+                for (const columna of [7, 8, 9]) {
+                    if (datos[columna] === 'No') datos[columna] = '';
+                }
+                const clave = JSON.stringify([fila.dataset.habitacionId, fila.dataset.reservaId, datos[0], datos[1]]);
+                if (!grupos.has(clave)) grupos.set(clave, []);
+                grupos.get(clave).push([...datos, fila.dataset.cochera]);
+            });
+            const cuerpo = [
+                encabezados.map((text, columna) => ({
+                    text, bold: true, fillColor: '#eeeeee',
+                    ...(columnasCentradas.has(columna) ? { alignment: 'center' } : {}),
+                })),
+                ...Array.from(grupos.values()).flatMap(grupo => grupo.map((datos, indice) =>
+                    indice === 0 ? datos : ['', '', '', ...datos.slice(3, 11), '']
+                )).map(fila => fila.map((text, columna) =>
+                    columnasCentradas.has(columna) ? { text, alignment: 'center' } : text
+                )),
+            ];
+            const boton = document.getElementById('generarAsignadasPdf');
+            boton.disabled = true;
+            let logo;
+            try {
+                const respuesta = await fetch(boton.dataset.logoUrl);
+                if (!respuesta.ok) throw new Error(`Error HTTP ${respuesta.status}`);
+                const imagen = await respuesta.blob();
+                logo = await new Promise((resolve, reject) => {
+                    const lector = new FileReader();
+                    lector.onload = () => resolve(lector.result);
+                    lector.onerror = () => reject(lector.error);
+                    lector.readAsDataURL(imagen);
+                });
+            } catch (error) {
+                console.error('No se pudo cargar el logo para el PDF:', error);
+                mensaje.textContent = 'No se pudo cargar el logo del hotel para generar el PDF.';
+                mensaje.hidden = false;
+                return;
+            } finally {
+                boton.disabled = false;
+            }
+            pdfMake.createPdf({
+                pageSize: 'A4',
+                pageOrientation: 'landscape',
+                pageMargins: [20, 25, 20, 25],
+                content: [
+                    {
+                        columns: [
+                            { image: logo, width: 85 },
+                            { text: 'Hotel Pinar del Río', fontSize: 13, bold: true, margin: [10, 12, 0, 0] },
+                        ],
+                        margin: [0, 0, 0, 10],
+                    },
+                    { text: 'Habitaciones asignadas', fontSize: 14, bold: true, margin: [0, 0, 0, 10] },
+                    { text: `Período: ${checkin.split('-').reverse().join('/')} al ${checkout.split('-').reverse().join('/')} - Estados: ${Array.from(estados).join(', ')}`, margin: [0, 0, 0, 10] },
+                    { table: { headerRows: 1, widths: ['auto', 'auto', 'auto', '*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], body: cuerpo } },
+                ],
+                defaultStyle: { fontSize: 7 },
+            }).download('habitaciones_asignadas.pdf');
+        }
+
         function ocultarValoresRepetidos(filas) {
             let checkinAnterior = null;
             let checkoutAnterior = null;
@@ -291,7 +429,7 @@
         }
 
         $(function() {
-            $("#example1").DataTable({
+            const tablaAsignadas = $("#example1").DataTable({
                 "pageLength": 10,
                 "drawCallback": function() {
                     ocultarValoresRepetidos(this.api().rows({ page: 'current' }).nodes());
@@ -316,6 +454,10 @@
                 "responsive": true,
                 "lengthChange": true,
                 "autoWidth": false
+            });
+            document.getElementById('formListarAsignadas').addEventListener('submit', function(event) {
+                event.preventDefault();
+                generarPdfAsignadas(tablaAsignadas);
             });
         });
     </script>

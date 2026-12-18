@@ -362,7 +362,7 @@ class CalendarioReservaTest extends TestCase
             ->assertSee(route('calendarios.calendario'), false);
     }
 
-    public function test_calendario_permite_filtrar_desde_dos_dias_antes_de_hoy(): void
+    public function test_calendario_permite_filtrar_fechas_pasadas_sin_limite(): void
     {
         $this->travelTo(Carbon::parse('2026-12-04 12:00:00'));
 
@@ -371,7 +371,8 @@ class CalendarioReservaTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertSame(2, substr_count($html, 'min="2026-12-02"'));
+        $this->assertMatchesRegularExpression('/<input\b(?=[^>]*id="fecha_inicio")(?![^>]*\bmin=)[^>]*>/s', $html);
+        $this->assertMatchesRegularExpression('/<input\b(?=[^>]*id="fecha_fin")(?![^>]*\bmin=)[^>]*>/s', $html);
         $this->assertMatchesRegularExpression('/id="fecha_inicio"[^>]*value="2026-12-02"/', $html);
     }
 
@@ -441,6 +442,38 @@ class CalendarioReservaTest extends TestCase
             ->assertSee('<td data-order="2026-11-10"><span class="fecha-checkin">10-11-2026</span></td>', false)
             ->assertSee('<td data-order="2026-12-01"><span class="fecha-checkout">01-12-2026</span></td>', false)
             ->assertSee('<span class="numero-habitacion" data-habitacion-id="'.$habitacion.'">1</span>', false);
+    }
+
+    public function test_listado_de_asignadas_incluye_datos_de_cochera_para_el_pdf(): void
+    {
+        [$reserva, , $habitacion, $pasajero] = $this->crearReservaConEventos();
+        $reserva->update(['cochera' => true]);
+        DB::table('asignadas')->insert([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'reserva_id' => $reserva->id,
+            'estado' => 'Reservada', 'checkin' => '2026-11-10', 'checkout' => '2026-11-11',
+        ]);
+        DB::table('asignadas')->insert([
+            'habitacion_id' => $habitacion, 'pasajero_id' => $pasajero, 'reserva_id' => $reserva->id,
+            'estado' => 'Liberada', 'checkin' => '2026-11-12', 'checkout' => '2026-11-13',
+        ]);
+
+        $this->actingAs(User::factory()->create())->get(route('calendarios.asignadas'))
+            ->assertOk()
+            ->assertSee('id="listarAsignadasPdf"', false)
+            ->assertSee('data-target="#listarAsignadasModal"', false)
+            ->assertSee('id="asignadasPdfCheckin"', false)
+            ->assertSee('id="asignadasPdfCheckout"', false)
+            ->assertSee('value="Reservada" checked', false)
+            ->assertSee('value="Confirmada" checked', false)
+            ->assertSee('value="Ocupada" checked', false)
+            ->assertSee('value="Liberada" >', false)
+            ->assertSee('data-estado="Reservada" data-cochera="Sí"', false)
+            ->assertSee('data-habitacion-id="'.$habitacion.'" data-reserva-id="'.$reserva->id.'"', false)
+            ->assertSee('data-estado="Liberada" data-cochera="Sí"', false);
+
+        $reserva->update(['cochera' => false]);
+        $this->get(route('calendarios.asignadas'))
+            ->assertSee('data-estado="Reservada" data-cochera="No"', false);
     }
 
     public function test_listado_de_asignadas_muestra_si_cada_pasajero_usa_comanda(): void
@@ -802,7 +835,7 @@ class CalendarioReservaTest extends TestCase
         $this->assertSame(3, substr_count($asignadas->getContent(), '<td style="text-align: center;"><span class="badge badge-success">SI</span></td>'));
         $this->assertSame(3, substr_count($asignadas->getContent(), '<td style="text-align: center;"> No </td>'));
         $this->get(route('calendarios.index'))->assertOk()->assertSeeText('Cochera')
-            ->assertSee('class="bi bi-car-front text-danger" role="img" aria-label="Tiene cochera"', false);
+            ->assertSee('class="bi bi-car-front text-success" role="img" aria-label="Tiene cochera"', false);
     }
 
     public function test_reserva_acepta_preferencia_de_formulario_anterior(): void
